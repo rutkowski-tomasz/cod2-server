@@ -55,7 +55,8 @@ export function readBsp(buf) {
   for (let o = 0; o + MODEL_BYTES <= ml.length; o += MODEL_BYTES) {
     const firstSoup = ml.readUInt32LE(o + 24)
     const firstBrush = ml.readUInt32LE(o + 40)
-    models.push({ soups: soups.slice(firstSoup, firstSoup + ml.readUInt32LE(o + 28)), brushes: brushes.slice(firstBrush, firstBrush + ml.readUInt32LE(o + 44)) })
+    const bounds = { min: [0, 4, 8].map((k) => ml.readFloatLE(o + k)), max: [12, 16, 20].map((k) => ml.readFloatLE(o + k)) }
+    models.push({ bounds, soups: soups.slice(firstSoup, firstSoup + ml.readUInt32LE(o + 28)), brushes: brushes.slice(firstBrush, firstBrush + ml.readUInt32LE(o + 44)) })
   }
 
   const nd = lump(LUMP.NODES)

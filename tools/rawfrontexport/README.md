@@ -1,0 +1,46 @@
+# rawfrontexport
+
+Converts CoD2 assets into Raw Front's, for NL Infected (Raw Front's IN-89). This first part converts maps.
+
+```bash
+node tools/rawfrontexport/rawfrontexport.js map mp_box --out ~/Dev/nl-infected
+cd ~/Dev/nl-infected && rawfront-tools import content --out nl-infected
+rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 2.235,1.727,-15.646 --yaw 0 --pitch 0
+node --test tools/rawfrontexport/*.test.js
+```
+
+`<map>` is an `~/Dev/nl-cod2-library/src/iwds` name, a map's `.iwd`, or a stock name like `mp_harbor`. Assets come from the map's iwd, then from the same sources as the other tools. The fog comes from the map's script, in the iwd or in `~/Dev/nl-cod2-library/src/scripts`. No dependencies beyond Node. It is built for Raw Front 0.17: run `rawfront-tools` in a folder whose `.rawfront-build` holds `0.17`.
+
+## What it writes
+
+| File | What |
+|---|---|
+| `content/maps/<map>/<map>.map.jsonc` | the map source: collision shapes, markers, lamps, triggers and placed props |
+| `content/maps/<map>/props/geometry/world.gltf` | every drawn surface of the world, one mesh a material, each `solid: false`; its images as PNGs beside it |
+| `content/maps/<map>/props/geometry/<part>.gltf` | each brush model (`script_brushmodel`, doors) as a part of its own, with clip meshes from its brushes |
+| `content/maps/<map>/<map>_load.png` | the loading screen, `loadscreen_<map>`, when the map has one |
+| `content/props/cod2/<xmodel>/<xmodel>.gltf` | each `misc_model`'s xmodel, its first LOD in its bind pose, each mesh `solid: false` |
+| `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["zom"]`, sky, fog |
+
+`gltf.js` writes glTF 2.0 with one `.bin` beside it. Skins and animations go in the same way: one more list each, their accessors from `accessor`.
+
+## How CoD2 maps into Raw Front
+
+- **Axes:** a map's (x, y, z) inches are Raw Front's (x, z, −y) × 0.0254 metres; a model's (x, y, z) are (y, z, x), as CoD2 models face +X and Raw Front's +Z. A yaw is CoD2's + 90°.
+- **Drawn surfaces:** blend techsets are `BLEND`, alpha-test ones and images with alpha (but `replace` techsets) `MASK` at 0.4, water a 55 % opaque `BLEND`, `unlit` techsets emissive, as mapview draws them. Tool, sky, decal and multiply or add blend materials are not drawn; decals and those blends are warned of.
+- **Collision:** each brush is a `shape` of its faces. What stops players (contents solid, glass or player clip) is `tools/no_mantle`, `tools/ladder` on a ladder's faces, and the brush's surface clip within 2 inches of a `mantle_on` or `mantle_over` brush, as CoD2 mantles only there. What stops shots (solid, glass, shot clip) and projectiles (solid, glass, missile clip) is a second shape of `tools/clip_<surface>` with that `solid`, the surface CoD2's surface type; a brush of the surface default that stops all three is one shape with `solid: "all"`. Patch triangles are shapes of `tools/no_mantle` stopping everything, 256 triangles each.
+- **Markers:** `mp_ctf_spawn_allied`, `mp_ctf_spawn_axis` and `mp_tdm_spawn` are `spawn_allies`, `spawn_axis` and `spawn_tdm`, each dropped onto the first floor below it, as nL's `placeSpawnpoint` drops spawns. `mp_global_intermission` is `intermission`, and each named `script_origin` a marker of its `targetname`.
+- **Lamps:** each `light` is a point lamp: `range` its `radius` × 0.0254 (300 inches without), its `_color` kept, its intensity 18 candela per square metre of range, tuned so mp_box, mp_cake and mp_skyscraper are about as bright as mapview's lightmaps.
+- **Props and parts:** a `misc_model` is a placed prop of its xmodel, scaled by `modelscale`; a `script_model` is a prop part named by its `targetname`; any other brush model is a part of its own prop, named by its `targetname` (`part_<entity>` without).
+- **Triggers:** `trigger_use` and `trigger_use_touch` are `use`, `trigger_damage` `damage`, `trigger_lookat` `look`, the rest `touch`; their shapes their brushes (their bounds when compiled with none), `trigger_radius` a 16-sided cylinder. Their keys are the trigger's own, `targetname` among them, numbers as numbers, a key Raw Front's trigger takes as `cod2_<key>`.
+- **Names:** a CoD2 name used more than once is `<name>_<n>`, from 0, as Raw Front's own numbering, `<name><n>`, clashes with CoD2's names: mp_cake's teleports `tp` and their targets `tp1` and `tp2`. Spawns keep Raw Front's numbering.
+- **Sky:** a stock sky, its sun nearest CoD2's `sundirection` in height (`skies/night_moonlit` for CoD2's night skies), turned so its sun is where CoD2's is, its `sun_light` CoD2's `suncolor` × `sunlight` × 2.1 / 1.2, so mapview's default sun is Raw Front's. Without `sundirection` it takes mapview's: [−50, 40, 0], `sunlight` 1.2.
+- **Fog:** exp fog's `half_distance` is ln 2 / density, cull fog's (near + far) / 2, in metres.
+
+## What is lost
+
+- **The map's own sky.** Raw Front 0.17's import draws a map's pictures from above, and `rawfront-tools screenshot` draws a map, with its sky found in the map's folder or stock only, never in the mod's `skies/`. A map naming its mod's sky fails the import there, so the map takes a stock sky instead.
+- **Ladders and ledges on parts.** A prop's faces cannot be `tools/ladder` or `tools/no_mantle`, so a part's clips are plain: anything on a moving brush model is mantled over and no ladder there is climbed.
+- **Patch surfaces.** Patch triangles carry no material, so bullets hit them as the surface default.
+- **Vertex-blended layers and decals**, which are not drawn.
+- **Weapons on the floor** (`weapon_*`) and other entities the game spawns from script.

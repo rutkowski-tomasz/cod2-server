@@ -386,7 +386,7 @@ function describeMaterial(name, search, lit) {
 }
 
 // The fog the map's script sets: its first setExpFog or setCullFog called with numbers.
-function readFog(name, search, scriptDir) {
+export function readFog(name, search, scriptDir) {
   const file = scriptDir && join(scriptDir, `${name}.gsc`)
   const script = search.read(`maps/mp/${name}.gsc`) ?? (file && existsSync(file) ? readFileSync(file) : null)
   if (!script) return null
