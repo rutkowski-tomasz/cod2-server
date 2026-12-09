@@ -27,3 +27,7 @@ mp_throne_shrub_before: node tools/mapview/mapview.js render mp_throne --pos 832
 mp_throne_shrub_after:  rawfront-tools screenshot nl-infected/maps/mp_throne/mp_throne.map --pos 21.133,-12.192,1.016 --yaw 90 --pitch -10 --no-band
 mp_throne_shrub_behind_before: node tools/mapview/mapview.js render mp_throne --pos 1232,-40,-480 --angles 10,180,0 --ents off --labels off --fov 96.4
 mp_throne_shrub_behind_after:  rawfront-tools screenshot nl-infected/maps/mp_throne/mp_throne.map --pos 31.293,-12.192,1.016 --yaw 270 --pitch -10 --no-band
+mp_cow_sign_before: node tools/mapview/mapview.js render mp_cow --pos 400,103,5 --angles 0,180,0 --ents off --labels off --fov 96.4
+mp_cow_sign_after:  rawfront-tools screenshot nl-infected/maps/mp_cow/mp_cow.map --pos 10.160,0.127,-2.616 --yaw 270 --pitch 0 --no-band
+mp_cow_sign_grazing_before: node tools/mapview/mapview.js render mp_cow --pos 320,10,8 --angles 0,104.5,0 --ents off --labels off --fov 96.4
+mp_cow_sign_grazing_after:  rawfront-tools screenshot nl-infected/maps/mp_cow/mp_cow.map --pos 8.128,0.203,-0.254 --yaw 194.5 --pitch 0 --no-band
