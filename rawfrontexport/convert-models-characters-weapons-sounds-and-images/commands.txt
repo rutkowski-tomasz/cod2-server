@@ -82,8 +82,8 @@ end
 -- Shows nL's two skins for the PR's pictures: client 1 the hunter (american_normandy01, Frank's head, the helmet)
 -- holding the MP40, client 2 the zombie (iwx_xenonnazi) holding the bat, side by side at the testbed's crowd marker.
 local SKINS = {
-	{ body = "characters/playerbody_american_normandy01", arms = "characters/viewmodel_hands_cloth", item = "weapons/mp40", head = "characters/heads/head_us_ranger_frank", hat = "characters/hats/helmet_us_ranger_generic" },
-	{ body = "characters/iwx_xenonnazi", arms = "characters/viewmodel_hands_german_winter", item = "weapons/hbat" },
+	{ body = "characters/playerbody_american_normandy01", arms = "arms/viewmodel_hands_cloth", item = "weapons/mp40", head = "characters/heads/head_us_ranger_frank", hat = "characters/hats/helmet_us_ranger_generic" },
+	{ body = "characters/iwx_xenonnazi", arms = "arms/viewmodel_hands_german_winter", item = "weapons/hbat" },
 }
 local joined = 0
 for _, skin in SKINS do
