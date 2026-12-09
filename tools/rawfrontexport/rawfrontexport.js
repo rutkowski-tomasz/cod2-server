@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Converts CoD2 assets into Raw Front's: a map, a model, a character, a weapon, a sound or an image, or all that a
-// repo's convert.jsonc lists.
-import { existsSync, readFileSync } from 'node:fs'
+// Converts CoD2 assets into Raw Front's: a map, a model, a character, a weapon, a sound, an image or nL's placements,
+// or all that a repo's convert.jsonc lists.
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, basename, dirname, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { parseArgs } from 'node:util'
@@ -13,6 +13,7 @@ import { readSkins, convertCharacter } from './character.js'
 import { convertWeapon } from './weapon.js'
 import { convertSoundOnce, writeAliasModule } from './sound.js'
 import { convertImage } from './image.js'
+import { convertPlacements } from './placements.js'
 import { recording, writeAssetsFile } from './sources.js'
 
 const LIBRARY_IWDS = join(homedir(), 'Dev/nl-cod2-library/src/iwds')
@@ -29,6 +30,7 @@ const USAGE = `usage: rawfrontexport.js <command> <target> --out <repo> [--tools
   weapon <weapon>        a weapon file of weapons/mp/, like mp40_mp; needs --tools; --turn x,y,z in degrees
   sound <alias>          a sound alias
   image <material>       a material as a HUD image
+  placements <folder>    nL's tables exported as CSV: each map's placements and the rotation, as Luau
   all <convert.jsonc>    everything the file lists, into its folder, and its ASSETS.md; needs --tools
 
 Sources go into <repo>/content/, the files the mod reads as they are into <repo>/nl-infected/.`
@@ -36,7 +38,7 @@ Sources go into <repo>/content/, the files the mod reads as they are into <repo>
 const options = { out: { type: 'string' }, tools: { type: 'string' }, turn: { type: 'string' }, help: { type: 'boolean', short: 'h' } }
 const { positionals, values } = parseArgs({ allowPositionals: true, options })
 const [command, target] = positionals
-const commands = { map: convertMapCommand, model: convertModel, character: convertSkin, weapon: convertWeaponCommand, sound: convertAlias, image: convertMaterial, all: convertAll }
+const commands = { map: convertMapCommand, model: convertModel, character: convertSkin, weapon: convertWeaponCommand, sound: convertAlias, image: convertMaterial, placements: convertPlacementsCommand, all: convertAll }
 const needsTools = command === 'weapon' || command === 'all'
 if (values.help || !commands[command] || !target || (command !== 'all' && !values.out) || (needsTools && !values.tools)) {
   console.error(USAGE)
@@ -99,8 +101,15 @@ function convertMaterial(target, search) {
   return image.why ? { name: target, files: [], warnings: [image.why] } : { name: target, files: [image.file], warnings: [] }
 }
 
+// nL's tables in the CSV folder `target`, for the maps of nl-cod2-library alone.
+function convertPlacementsCommand(target) {
+  const folder = resolve(target)
+  const libraryMaps = readdirSync(LIBRARY_IWDS).filter((file) => file.endsWith('.iwd')).map((file) => basename(file, '.iwd'))
+  return { name: 'placements', ...convertPlacements(folder, paths, libraryMaps), sources: new Set([folder]) }
+}
+
 // Each asset convert.jsonc lists, by its own command and settings, the sources each read noted for ASSETS.md. A
-// weapon's turn is its settings', else none.
+// weapon's turn is its settings', else none. Its "placements", a CSV folder, is a path from its folder.
 function convertAll(file, search, { tools, sounds }) {
   const listed = readJsonc(file)
   const each = (names) => (Array.isArray(names) ? names.map((name) => [name, {}]) : Object.entries(names ?? {}))
@@ -118,6 +127,7 @@ function convertAll(file, search, { tools, sounds }) {
   convertEach('weapon', convertWeaponCommand, listed.weapons)
   convertEach('sound', convertAlias, listed.sounds)
   convertEach('image', convertMaterial, listed.images)
+  if (listed.placements) done.push(convertPlacementsCommand(resolve(repo, listed.placements)))
   writeAssetsFile(repo, done)
   return done
 }

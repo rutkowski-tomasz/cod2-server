@@ -1,6 +1,6 @@
 # rawfrontexport
 
-Converts CoD2 assets into Raw Front's, for NL Infected (Raw Front's IN-89): maps, models, characters, weapons, sounds and images.
+Converts CoD2 assets into Raw Front's, for NL Infected (Raw Front's IN-89): maps, models, characters, weapons, sounds and images, and nL's placements and rotation.
 
 ```bash
 node tools/rawfrontexport/rawfrontexport.js all ~/Dev/nl-infected/convert.jsonc --tools rawfront-tools
@@ -10,6 +10,7 @@ node tools/rawfrontexport/rawfrontexport.js character american_normandy --out ~/
 node tools/rawfrontexport/rawfrontexport.js weapon mp40_mp --out ~/Dev/nl-infected --tools rawfront-tools
 node tools/rawfrontexport/rawfrontexport.js sound weap_mp40_fire --out ~/Dev/nl-infected
 node tools/rawfrontexport/rawfrontexport.js image nl_img_mp40 --out ~/Dev/nl-infected
+node tools/rawfrontexport/rawfrontexport.js placements ~/Dev/nl-infected/placements --out ~/Dev/nl-infected
 cd ~/Dev/nl-infected && rawfront-tools import content --out nl-infected
 rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 2.235,1.727,-15.646 --yaw 0 --pitch 0
 rawfront-tools screenshot nl-infected/weapons/mp40/mp40.item.luau --person first --act reload --frames 6
@@ -37,7 +38,9 @@ What `all` converts, and each asset's own settings:
   "weapons": { "mp40_mp": {}, "beretta_mp": {}, "hbat_mp": { "turn": [0, 0, 0] } },
   "characters": ["american_normandy", "iwx_xenonnazi"],
   "sounds": ["melee_swing_small"],
-  "images": ["nl_img_mp40"]
+  "images": ["nl_img_mp40"],
+  // The folder of nL's tables exported as CSV, from this file's folder.
+  "placements": "placements"
 }
 ```
 
@@ -63,10 +66,12 @@ Each list may be an object of settings by name instead. `all` also writes the re
 | `content/sounds/<alias>.wav`, `<alias>_2.wav`… | each sound alias's files, one channel of 16 bits, baked at the middle of its volume range |
 | `nl-infected/sounds/aliases.shared.luau` | each alias converted: its sounds, volume and pitch ranges, for a mod's scripted plays; written from `content/sounds/aliases.json`, which keeps them between runs and is not shipped |
 | `content/images/<material>.png` | an image, and a weapon's `hudIcon` and `killIcon`, for the mod's HUD; Raw Front 0.17's items have no icon |
+| `nl-infected/maps/<map>/placements.server.luau` | a module returning the map's rows of nL's tables, one entry a line, each naming its `kind`; written for every map of the library, `return {}` for one with no rows |
+| `nl-infected/rotation.server.luau` | a module returning `cod2_zom_rotation`: each map's `map`, `name`, `is_in_turn`, `min_player_count` and `max_player_count`, in nL's order |
 
 `gltf.js` writes glTF 2.0 with one `.bin` beside it, and nothing for a glTF that would hold no node; a map or model that draws nothing places no prop.
 
-The code: `rawfrontexport.js` runs the commands; `map.js` converts a map, one function a kind of entity; `collision.js` makes its shapes and clip meshes, `layers.js` finds its blend layers, `floor.js` drops spawns, `triggers.js` its triggers, `source.js` writes the source, `sky.js` the sky, `materials.js` CoD2 materials as glTF's, `model.js` an xmodel as a prop, `surfaces.js` an xmodel's surfaces as a glTF primitive, `axes.js` CoD2's axes as Raw Front's; `pose.js` poses rigs and xanims, `skinned.js` writes a rig as a skinned glTF with animations, `character.js` a skin, `skeletons.js` the skeleton files, `weapon.js` a weapon's model and its pieces joined, `weapon-sounds.js` its sounds, `item.js` its item file, `luau.js` Luau tables, `sound.js` sounds and their module, `image.js` images, `sources.js` ASSETS.md.
+The code: `rawfrontexport.js` runs the commands; `map.js` converts a map, one function a kind of entity; `collision.js` makes its shapes and clip meshes, `layers.js` finds its blend layers, `floor.js` drops spawns, `triggers.js` its triggers, `source.js` writes the source, `sky.js` the sky, `materials.js` CoD2 materials as glTF's, `model.js` an xmodel as a prop, `surfaces.js` an xmodel's surfaces as a glTF primitive, `axes.js` CoD2's axes as Raw Front's; `pose.js` poses rigs and xanims, `skinned.js` writes a rig as a skinned glTF with animations, `character.js` a skin, `skeletons.js` the skeleton files, `weapon.js` a weapon's model and its pieces joined, `weapon-sounds.js` its sounds, `item.js` its item file, `luau.js` Luau tables, `sound.js` sounds and their module, `image.js` images, `placements.js` nL's placements and rotation, `sources.js` ASSETS.md.
 
 ## How CoD2 maps into Raw Front
 
@@ -87,6 +92,24 @@ The code: `rawfrontexport.js` runs the commands; `map.js` converts a map, one fu
 - **A weapon's clips:** each played as modelview plays it, an action holding the idle's pose on the bones it does not move. `idleAnim`, `emptyIdleAnim`, `fireAnim`, `lastShotAnim`, `rechamberAnim`, `reloadAnim`, `reloadEmptyAnim`, `reloadStartAnim`, `reloadEndAnim`, `meleeAnim`, `holdFireAnim`, `raiseAnim`, `dropAnim`, `adsFireAnim`, `adsLastShotAnim` and `adsRechamberAnim` are `idle`, `idle_empty`, `fire`, `fire_last`, `rechamber`, `reload`, `reload_empty`, `reload_start`, `reload_end`, `melee`, `hold`, `raise`, `lower`, `aim_fire`, `aim_fire_last` and `aim_rechamber`. Reloads, `hold`, `raise` and `lower` last their times in the weapon file, as CoD2 stretches them; the rest play at their own speed. One whose xanim is its fallback's (`lastShotAnim` the same as `fireAnim`) is left out, as Raw Front plays the fallback. A melee weapon (`clipSize` 0) has no gun's clips, one without `aimDownSight` no aimed ones; aimed clips are moved so they start where the idle holds the gun.
 - **An item file** by IN-106's weapon key table: inches to metres, a range of 8192 inches (CoD2's bullet trace), `penetration_depth` 0.4 for a `rifleBullet`, 0.8 for `armorPiercing`, else 0.2; a hit location's scale is the right side's, and the head's is `locHead`, as Raw Front has one head (`locHelmet` left out); a hip spread whose at-rest cone is above its most (model_1887_mp's 5 against 4) is the most at both, warned of; `sprint_raise_seconds` is `raiseTime`, as CoD2 has no sprint. A melee weapon is `magazine_round_count` 0 with `meleeDamage`. Every key it does not read is warned of.
 - **A weapon's sounds:** others hear `<key>`, the holder `<key>Player`, each at its alias's delay; a view animation's notetracks play `noteTrackSoundA`…`D` in `own_sounds`, as CoD2 plays them in the view alone. `sound_range` is the fire alias's `dist_max`, at most 1000 m.
+
+## Placements
+
+`placements` reads the eight tables Raw Front's IN-89 plan names, each `cod2_zom_<table>.csv` with a header row and lines ending in CRLF, as nL's export holds them, and writes them as Luau modules of the server's alone. Raw Front 0.17 gives a mod no call to read a data file, and a layer's `.jsonc` files are client files, sent to every player who joins. So the gametype's `require("placements")` finds the module of the map played, in the map's layer, and `require("rotation")` the rotation, at the mod's root; no client is sent a `.server.luau`. The two names are the converter's: a hand-written module named `placements` or `rotation` would clash with them. nL keeps every number as an integer of thousandths (`int(origin * 1000)`), its lengths in inches: they come out in metres and Raw Front's axes, positions to the millimetre, as the map converter writes markers. A position is where nL stores it: a player's feet when the spot was placed, 0.125 inch over the floor. A turn is the map converter's for a placed model: `yaw` always, `pitch` and `roll` where not 0 (no row has them).
+
+| `kind` | From | Keys |
+|---|---|---|
+| `hq` | `cod2_zom_hqs` | `position`, `yaw`, `radius` and `height` in metres, `level` (`hqLevel`), left out where the nullable column is empty, for nL's `HQ_defaultCapLevel` |
+| `mystery_box` | `cod2_zom_mysterybox`, its map by `mapId`, the rotation's `id` | `position`, `yaw` |
+| `surprise_box` | `cod2_zom_surprise` | `position`, `yaw` |
+| `waypoint` | `cod2_zom_waypoints_nodes` | `uid`, `position` |
+| `edge` | `cod2_zom_waypoints_edges` | `from_uid`, `to_uid`, `type_mask` (bit 0 normal, 1 crouch, 2 prone, 3 ladder, 4 jump, 5 mantle, 6 high jump) |
+| `camp_node` | `cod2_zom_waypoints_camp_nodes` | `uid`, `position`, `group` (`groupUid`) |
+| `camp_group_stage` | `cod2_zom_waypoints_camp_groups_stages` | `group` (`campGroup`), `stage` |
+
+A map's entries go in this order, each table's in its rows' order. Of an edge's columns nL reads only `typeMask`. Its `type`, `weight` and `selectOrigin` are left out: the editor's `ON DUPLICATE KEY UPDATE` changes only the mask, so they are stale (7,284 weights more than an inch off today's distance between the nodes, about 2,400 types against the mask). The mod's A* takes an edge's length from its waypoints' positions, as nL's does. The tables' row ids are left out: only waypoints' and camp nodes' `uid`s are named by other rows. So is the rotation's `lastPlayedTimestamp`, the export's moment and not the mod's.
+
+A map not in `~/Dev/nl-cod2-library/src/iwds` is skipped, its rows of every table with it, with one warning naming them: seven off-turn rotation rows, three of them with mystery boxes and two with waypoints, and the waypoints of three maps with no rotation row (mp_boty, mp_starter, mp_thoringham). A mystery box whose `mapId` no rotation row has is skipped with a warning too. A line whose column count is not its header's fails the run, naming its table and line. Every library map gets a module, `return {}` for the 10 with no rows, so `require("placements")` finds one on any map. The biggest, mp_forestcamp's (713 waypoints, 2,475 edges), is 3,281 lines and 215 KB, and loads as a module; all 82 are 6.7 MB.
 
 ## Raw Front 0.17's sky lookup
 
