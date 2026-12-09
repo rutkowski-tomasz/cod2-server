@@ -12,34 +12,47 @@ const ALPHA_CUTOFF = 0.4
 const WATER_OPACITY = 0.55
 const TOOL = /^(caulk|clip|nodraw|hint|skip|trigger|portal|lightgrid|ladder|mantle|origin|areaportal|sun_|lightmap_|\$|util_|physics|mirror|textures\/common)/i
 
-// Gives `look(name)`: how to draw the material `name` in a glTF — its image's file in `folder`, written once, its
-// alpha mode, cutoff, colour, whether it is unlit and whether it blends over what is behind it (`isBlend`) — or
-// `{ skip, why }`: a tool, the sky (with its `image`), a decal, a blend glTF cannot say, or a missing material or
-// image. Also the files it wrote.
+// Gives `material(name)`: what the material `name` is, read without writing anything — `{ skip, why }` for one not
+// drawn: a tool, the sky (with its `image`), a decal, a blend glTF cannot say or a missing material; else its
+// `image`, `isWater` and `isBlend`, whether it blends over what is behind it. And `look(name)`: how to draw it in a
+// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour and whether it is unlit — or
+// `{ skip, why }`, its image missing too. Also the files written.
 export function materials(search, folder) {
-  const found = new Map()
+  const read = new Map()
+  const drawn = new Map()
   const written = new Map()
   const taken = new Set()
   const files = []
+  const material = (name) => {
+    if (!read.has(name)) read.set(name, describe(name))
+    return read.get(name)
+  }
   const look = (name) => {
-    if (!found.has(name)) found.set(name, describe(name))
-    return found.get(name)
+    if (!drawn.has(name)) drawn.set(name, lookOf(name))
+    return drawn.get(name)
   }
   function describe(name) {
     if (TOOL.test(name)) return { skip: 'tool' }
     const buf = search.read(`materials/${name}`)
-    const material = buf && parseMaterial(buf)
-    if (!material) return { skip: 'missing', why: buf ? 'its material does not read' : 'no such material' }
-    const { techset } = material
-    if (techset === 'sky' || /^sky/.test(name)) return { skip: 'sky', image: material.image }
+    const parsed = buf && parseMaterial(buf)
+    if (!parsed) return { skip: 'missing', why: buf ? 'its material does not read' : 'no such material' }
+    const { techset, image } = parsed
+    if (techset === 'sky' || /^sky/.test(name)) return { skip: 'sky', image }
     if (techset.startsWith('tools')) return { skip: 'tool' }
     if (/decal/.test(name) || /decal/.test(techset)) return { skip: 'decal', why: 'a decal' }
     if (techset.includes('multiply') || /(^|_)add(_|$)/.test(techset)) return { skip: 'blend', why: 'a multiply or add blend' }
-    const image = !material.image.startsWith('$') && writeImage(material.image)
-    if (!image) return { skip: 'missing', why: `its image ${material.image} is missing` }
-    const water = /water/.test(techset) || /^water/.test(name)
-    if (water) return { name, image: image.file, alpha: 'BLEND', color: [1, 1, 1, WATER_OPACITY] }
-    if (/(^|_)blend(_|$)/.test(techset)) return { name, image: image.file, alpha: 'BLEND', isBlend: true }
+    if (image.startsWith('$')) return { skip: 'missing', why: `its image ${image} is missing` }
+    const isWater = /water/.test(techset) || /^water/.test(name)
+    return { image, techset, isWater, isBlend: !isWater && /(^|_)blend(_|$)/.test(techset) }
+  }
+  function lookOf(name) {
+    const described = material(name)
+    if (described.skip) return described
+    const { techset, isWater, isBlend } = described
+    const image = writeImage(described.image)
+    if (!image) return { skip: 'missing', why: `its image ${described.image} is missing` }
+    if (isWater) return { name, image: image.file, alpha: 'BLEND', color: [1, 1, 1, WATER_OPACITY] }
+    if (isBlend) return { name, image: image.file, alpha: 'BLEND' }
     // A replace techset draws opaque whatever its image's alpha, as mapview does.
     const cut = techset.includes('alphatest') || (image.hasAlpha && !/(^|_)replace(_|$)/.test(techset))
     const unlit = techset.startsWith('unlit')
@@ -55,7 +68,7 @@ export function materials(search, folder) {
     }
     return written.get(image)
   }
-  return { look, files }
+  return { material, look, files }
 }
 
 // Writes the CoD image `image` as the PNG `path`, and gives it decoded, or null when it is missing or does not decode.

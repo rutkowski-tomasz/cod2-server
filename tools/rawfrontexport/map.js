@@ -5,12 +5,13 @@ import { join } from 'node:path'
 import { readBsp } from '../shared/bsp.js'
 import { parseMaterial } from '../shared/material.js'
 import { readFog } from '../shared/fog.js'
-import { cross, dot, normalize, parseVec, sub } from '../mapview/math.js'
+import { parseVec } from '../mapview/math.js'
 import { Gltf } from './gltf.js'
 import { materials, writeIwiPng } from './materials.js'
 import { writeMapSky } from './sky.js'
 import { writeStaticModel, propName } from './model.js'
-import { brushShapes, clipMeshes, mantleBoxes, newell, triangleShape } from './collision.js'
+import { brushShapes, clipMeshes, mantleBoxes, triangleShape } from './collision.js'
+import { layerFinder, lift } from './layers.js'
 import { floorFinder } from './floor.js'
 import { triggerOf } from './triggers.js'
 import { writeSource, nameCopiesApart } from './source.js'
@@ -26,8 +27,8 @@ const CANDELA_PER_SQUARE_METRE = 18
 const PATCH_TRIANGLES_PER_SHAPE = 256
 // Raw Front's limits on a fog's half distance, in metres.
 const FOG_HALF_DISTANCE = { min: 2, max: 2000 }
-// A blend surface within this many inches of the plane of a drawn surface it overlaps lies on it.
-const LAYER_GAP = 1
+// How far a blend layer is drawn off the surface it lies on, in metres, so the two do not flicker.
+const LAYER_LIFT = 0.002
 
 // Each kind of entity's converter, giving its object in the map source or null.
 const CONVERTERS = {
@@ -68,7 +69,11 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
     files: [],
     warnings: [],
     skipped: new Map(),
-    isLayer: layerFinder(bsp, looks),
+    drawn: new Set(),
+    layerOf: layerFinder(bsp.vertex, (material) => {
+      const described = looks.material(material)
+      return !described.skip && !described.isBlend && !described.isWater
+    }),
     floor: floorFinder(bsp.models[0].brushes, bsp.collisionTriangles),
     props: new Map(),
     partFiles: new Set(['world']),
@@ -99,7 +104,7 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
     if (object) objects.push(object)
   }
   map.files.push(...looks.files)
-  for (const [material, look] of map.skipped) if (look.why) map.warnings.push(`${material}: ${look.why}, not drawn`)
+  for (const [material, look] of map.skipped) if (look.why && !map.drawn.has(material)) map.warnings.push(`${material}: ${look.why}, not drawn`)
   if (unconverted.size) map.warnings.push(`left out: ${[...unconverted].map(([classname, count]) => `${count} ${classname}`).join(', ')}`)
 
   nameCopiesApart(objects, new Set(Object.values(SPAWNS)))
@@ -120,22 +125,23 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   return { files: map.files, warnings: map.warnings, counts: count(objects) }
 }
 
-// The drawn meshes of the brush model `model` into `gltf`, one a material, each stopping nothing; the materials not
-// drawn kept in `map.skipped`.
+// The drawn meshes of the brush model `model` into `gltf`, one a material, each stopping nothing; a blend layer drawn
+// just off the surface it lies on, or not at all when it fades by vertex alpha. The materials not drawn are kept in
+// `map.skipped`, those drawn in `map.drawn`.
 function drawMeshes(model, gltf, map) {
   for (const [material, soups] of Map.groupBy(model.soups, (soup) => soup.material)) {
-    const look = map.looks.look(material)
+    const described = map.looks.material(material)
+    const layer = !described.skip && described.isBlend ? map.layerOf(soups, model) : 'apart'
+    const look = layer === 'dropped' ? { skip: 'layer', why: 'a blend layer fading by vertex alpha' } : map.looks.look(material)
     if (look.skip) {
       map.skipped.set(material, look)
       continue
     }
-    if (look.isBlend && map.isLayer(soups)) {
-      // glTF cannot draw a surface over another in its plane without the two flickering, as CoD2 does.
-      map.skipped.set(material, { skip: 'layer', why: 'a blend layer on another surface' })
-      continue
-    }
-    const mesh = gltf.mesh(material, [{ ...soupGeometry(soups, map.bsp.vertex), material: gltf.material(look) }])
-    if (mesh !== null) gltf.node({ name: material, mesh, extras: { solid: false } })
+    const geometry = soupGeometry(soups, map.bsp.vertex)
+    const mesh = gltf.mesh(material, [{ ...(layer === 'lifted' ? lift(geometry, LAYER_LIFT) : geometry), material: gltf.material(look) }])
+    if (mesh === null) continue
+    gltf.node({ name: material, mesh, extras: { solid: false } })
+    map.drawn.add(material)
   }
 }
 
@@ -242,36 +248,6 @@ function soupGeometry(soups, vertex) {
     }
   }
   return out
-}
-
-// Gives `isLayer(soups)`: whether the middles of most triangles of `soups` lie on a drawn triangle of `bsp` that
-// hides what is behind it, facing the same way, as a CoD2 blend layer lies on the floor or wall it blends over.
-function layerFinder(bsp, looks) {
-  let byDistance = null
-  const planeOf = (points) => {
-    const normal = normalize(newell(points))
-    return { normal, distance: dot(normal, points[0]), points }
-  }
-  const trianglesOf = (soups) => soups.flatMap((soup) => soup.triangles.map((triangle) => triangle.map((v) => bsp.vertex(v).position)))
-  const liesOnOne = (plane) => {
-    const middle = [0, 1, 2].map((k) => (plane.points[0][k] + plane.points[1][k] + plane.points[2][k]) / 3)
-    return [-1, 0, 1].some((step) => (byDistance.get(Math.round(plane.distance) + step) ?? []).some((other) =>
-      dot(plane.normal, other.normal) > 0.99 && Math.abs(plane.distance - other.distance) < LAYER_GAP && isInside(middle, other)))
-  }
-  return (soups) => {
-    if (!byDistance) {
-      const hiding = bsp.models.flatMap((model) => model.soups).filter((soup) => ['OPAQUE', 'MASK'].includes(looks.look(soup.material).alpha))
-      byDistance = Map.groupBy(trianglesOf(hiding).map(planeOf), (plane) => Math.round(plane.distance))
-    }
-    const triangles = trianglesOf(soups)
-    return triangles.filter((triangle) => liesOnOne(planeOf(triangle))).length * 2 > triangles.length
-  }
-}
-
-// Whether `point`, seen along the triangle's normal, is inside the triangle `{ normal, points }`.
-function isInside(point, { normal, points: [a, b, c] }) {
-  const edge = (from, to) => dot(cross(sub(to, from), sub(point, from)), normal)
-  return edge(a, b) >= 0 && edge(b, c) >= 0 && edge(c, a) >= 0
 }
 
 // A map's point in metres, to the millimetre.

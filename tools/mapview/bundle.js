@@ -1,6 +1,6 @@
 // Builds the self-contained map bundle: geometry, entities, and the textures, lightmaps and sky it draws with.
 import { readFileSync, existsSync } from 'node:fs'
-import { resolve, basename, join } from 'node:path'
+import { resolve, basename } from 'node:path'
 import { parseMaterial, readMaterialImage } from '../shared/material.js'
 import { parseFont } from '../shared/font.js'
 import { decodeIwi, iwiInfo } from '../shared/iwi.js'
