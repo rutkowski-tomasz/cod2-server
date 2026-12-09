@@ -1,0 +1,19 @@
+# nL's spots on mp_box, drawn as the same shapes on both sides: HQ an orange disc of its radius, mystery box a green
+# 1 m box, surprise box a blue (Raw Front: dark teal) 0.5 m box, each with a grey cube on its front (its yaw), waypoints small grey cubes.
+# mapview draws the add-on's shapes unlit and through some walls; Raw Front lights them.
+# before: mapview with an add-on drawing nL's rows straight from the CSVs, in CoD's inches (scripts/addon.mjs below)
+# after:  rawfront-tools 0.17 on the converted mp_box, its source given boxes at placements.jsonc's spots in a
+#         throwaway copy (scripts/mark.mjs below), then `rawfront-tools import content --out nl-infected`
+#
+# node tools/rawfrontexport/rawfrontexport.js map mp_box --out <scratch repo>
+# node tools/rawfrontexport/rawfrontexport.js placements ~/Dev/nl-infected-placements --out <scratch repo>
+# node scripts/addon.mjs ~/Dev/nl-infected-placements mp_box 284 > addon.js
+
+overview_before: node tools/mapview/mapview.js render mp_box --pos 0,-984.25,984.25 --angles 45,90,0 --fov 96.4 --addon addon.js --ents off --labels off
+overview_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 0,25,25 --yaw 180 --pitch -45 --no-band
+hq_and_mystery_box_before: node tools/mapview/mapview.js render mp_box --pos -315,-157.5,275.6 --angles 18.9,-140.4,0 --fov 96.4 --addon addon.js --ents off --labels off
+hq_and_mystery_box_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos -8,7,4 --yaw -50.4 --pitch -18.9 --no-band
+south_east_before: node tools/mapview/mapview.js render mp_box --pos 150,-100,900 --angles 58.6,-53.9,0 --fov 96.4 --addon addon.js --ents off --labels off
+south_east_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 3.81,22.86,2.54 --yaw 36.1 --pitch -58.6 --no-band
+waypoints_before: node tools/mapview/mapview.js render mp_box --pos 196.85,629.9,86.6 --angles 16.5,-162.8,0 --fov 96.4 --addon addon.js --ents off --labels off
+waypoints_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 5,2.2,-16 --yaw -72.8 --pitch -16.5 --no-band
