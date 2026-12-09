@@ -1,31 +1,129 @@
 #!/usr/bin/env node
-// Converts CoD2 assets into Raw Front's: `map <name> --out <repo>`.
-import { existsSync } from 'node:fs'
-import { join, basename } from 'node:path'
+// Converts CoD2 assets into Raw Front's: a map, a model, a character, a weapon, a sound or an image, or all that a
+// repo's convert.jsonc lists.
+import { existsSync, readFileSync } from 'node:fs'
+import { join, basename, dirname, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { parseArgs } from 'node:util'
 import { createSearch } from '../shared/assets.js'
+import { readSoundAliases } from '../mapview/sound-aliases.js'
 import { convertMap } from './map.js'
+import { writeStaticModel, propName } from './model.js'
+import { readSkins, convertCharacter } from './character.js'
+import { convertWeapon } from './weapon.js'
+import { convertSoundOnce, writeAliasModule } from './sound.js'
+import { convertImage } from './image.js'
+import { recording, writeAssetsFile } from './sources.js'
 
 const LIBRARY_IWDS = join(homedir(), 'Dev/nl-cod2-library/src/iwds')
 const LIBRARY_SCRIPTS = join(homedir(), 'Dev/nl-cod2-library/src/scripts')
-const USAGE = `usage: rawfrontexport.js map <map> --out <repo>
+const SKINS_CONFIG = join(homedir(), 'Dev/nl-cod2-zom-iwds/src/nl/config/skins_config.gsc')
+// CoD2's viewmodels already have the barrel along +X, Raw Front's +Z once in its axes, so no weapon needs a turn of its
+// own unless convert.jsonc gives one.
+const VIEWMODEL_TURN = [0, 0, 0]
+const USAGE = `usage: rawfrontexport.js <command> <target> --out <repo> [--tools <rawfront-tools>]
 
-<map>: an nl-cod2-library name like mp_box, its .iwd, or a stock name like mp_harbor.
-Writes the sources into <repo>/content/ and the mod's files into <repo>/nl-infected/.`
+  map <map>              a map: an nl-cod2-library name like mp_box, its .iwd, or a stock name like mp_harbor
+  model <xmodel>         an xmodel as a prop, content/props/cod2/<xmodel>/
+  character <skin>       a skin of nL's skins_config.gsc: its bodies, heads, hats and hands
+  weapon <weapon>        a weapon file of weapons/mp/, like mp40_mp; needs --tools; --turn x,y,z in degrees
+  sound <alias>          a sound alias
+  image <material>       a material as a HUD image
+  all <convert.jsonc>    everything the file lists, into its folder, and its ASSETS.md; needs --tools
 
-const { positionals, values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string' }, help: { type: 'boolean', short: 'h' } } })
+Sources go into <repo>/content/, the files the mod reads as they are into <repo>/nl-infected/.`
+
+const options = { out: { type: 'string' }, tools: { type: 'string' }, turn: { type: 'string' }, help: { type: 'boolean', short: 'h' } }
+const { positionals, values } = parseArgs({ allowPositionals: true, options })
 const [command, target] = positionals
-if (values.help || command !== 'map' || !target || !values.out) {
+const commands = { map: convertMapCommand, model: convertModel, character: convertSkin, weapon: convertWeaponCommand, sound: convertAlias, image: convertMaterial, all: convertAll }
+const needsTools = command === 'weapon' || command === 'all'
+if (values.help || !commands[command] || !target || (command !== 'all' && !values.out) || (needsTools && !values.tools)) {
   console.error(USAGE)
   process.exit(values.help ? 0 : 1)
 }
+if (command !== 'weapon' && values.turn) {
+  console.error(`--turn is the weapon command's; ${command === 'all' ? 'give a weapon its "turn" in convert.jsonc' : `${command} takes none`}`)
+  process.exit(1)
+}
+const repo = resolve(command === 'all' ? dirname(target) : values.out)
+const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected'), scriptDir: LIBRARY_SCRIPTS }
+// What a command takes besides its target: the rawfront-tools to convert weapons with, the turn of a weapon given by
+// --turn, and the sound aliases converted, by name, shared by every asset of a run.
+const run = { tools: values.tools, turn: values.turn?.split(',').map(Number) ?? VIEWMODEL_TURN, sounds: new Map() }
+const done = commands[command](target, createSearch(), run)
+for (const { name, files, warnings } of [done].flat()) {
+  console.log(`${name}: ${files.length} files`)
+  for (const warning of warnings) console.warn(`warning: ${warning.startsWith(`${name}: `) ? '' : `${name}: `}${warning}`)
+}
 
-const libraryIwd = join(LIBRARY_IWDS, `${target}.iwd`)
-const iwd = target.endsWith('.iwd') ? target : existsSync(libraryIwd) ? libraryIwd : null
-const name = basename(target, '.iwd')
-const search = createSearch(iwd ? [iwd] : [])
-const paths = { content: join(values.out, 'content'), mod: join(values.out, 'nl-infected'), scriptDir: LIBRARY_SCRIPTS }
-const { files, warnings, counts } = convertMap(name, search, paths)
-console.log(`${name}: ${files.length} files in ${values.out}; ${Object.entries(counts).map(([kind, count]) => `${count} ${kind}`).join(', ')}`)
-for (const warning of warnings) console.warn(`warning: ${warning}`)
+function convertMapCommand(target) {
+  const libraryIwd = join(LIBRARY_IWDS, `${target}.iwd`)
+  const iwd = target.endsWith('.iwd') ? target : existsSync(libraryIwd) ? libraryIwd : null
+  const name = basename(target, '.iwd')
+  const read = recording(createSearch(iwd ? [iwd] : []))
+  const { files, warnings } = convertMap(name, read, paths)
+  return { name, files, warnings, sources: read.sources }
+}
+
+function convertModel(target, search) {
+  const xmodel = target.startsWith('xmodel/') ? target : `xmodel/${target}`
+  const name = propName(xmodel)
+  const written = writeStaticModel(xmodel, join(paths.content, 'props', 'cod2', name), search)
+  if (!written) return { name, files: [], warnings: ['its xmodel is missing'] }
+  const warnings = written.skipped.map((skipped) => `${skipped}, not drawn`)
+  if (!written.isDrawn) warnings.push('it draws nothing, so no glTF')
+  return { name, files: written.files, warnings }
+}
+
+function convertSkin(target, search) {
+  const skin = readSkins(SKINS_CONFIG).get(target)
+  if (!skin) return { name: target, files: [], warnings: [`no such skin in ${SKINS_CONFIG}`] }
+  return { name: target, ...convertCharacter(skin, search, paths.content) }
+}
+
+function convertWeaponCommand(target, search, { tools, turn, sounds }) {
+  const { name, files, entries, warnings } = convertWeapon(target, search, paths, { tools, turn, sounds })
+  if (files.length) files.push(writeAliasModule(paths, entries))
+  return { name, files, warnings }
+}
+
+function convertAlias(target, search, { sounds }) {
+  const converted = convertSoundOnce(target, readSoundAliases(search), search, paths.content, sounds)
+  if (converted.why) return { name: target, files: [], warnings: [converted.why] }
+  return { name: target, files: [...converted.files, writeAliasModule(paths, [converted.entry])], warnings: [] }
+}
+
+function convertMaterial(target, search) {
+  const image = convertImage(target, search, paths.content)
+  return image.why ? { name: target, files: [], warnings: [image.why] } : { name: target, files: [image.file], warnings: [] }
+}
+
+// Each asset convert.jsonc lists, by its own command and settings, the sources each read noted for ASSETS.md. A
+// weapon's turn is its settings', else none.
+function convertAll(file, search, { tools, sounds }) {
+  const listed = readJsonc(file)
+  const each = (names) => (Array.isArray(names) ? names.map((name) => [name, {}]) : Object.entries(names ?? {}))
+  const done = []
+  const convertEach = (kind, convert, names) => {
+    for (const [name, settings] of each(names)) {
+      const read = recording(search)
+      const converted = convert(name, read, { tools, turn: settings.turn ?? VIEWMODEL_TURN, sounds })
+      done.push({ ...converted, name: `${kind} ${converted.name}`, sources: read.sources })
+    }
+  }
+  for (const [name] of each(listed.maps)) done.push({ ...convertMapCommand(name), name: `map ${name}` })
+  convertEach('model', convertModel, listed.models)
+  convertEach('character', convertSkin, listed.characters)
+  convertEach('weapon', convertWeaponCommand, listed.weapons)
+  convertEach('sound', convertAlias, listed.sounds)
+  convertEach('image', convertMaterial, listed.images)
+  writeAssetsFile(repo, done)
+  return done
+}
+
+// A .jsonc file's value: its `//` comments and trailing commas left out.
+function readJsonc(file) {
+  const text = readFileSync(file, 'utf8').replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*/g, (all, string) => string ?? '')
+  return JSON.parse(text.replace(/,(\s*[}\]])/g, '$1'))
+}

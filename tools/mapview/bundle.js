@@ -146,17 +146,23 @@ export function buildWeapon(weapon, search) {
 }
 
 // The gun a player holding `weapon` sees in first person, built like a rig: the weapon file's gunModel, to hang from
-// the hands' tag_weapon (player.js createActor), with the view animations by what they are for (idle, fire, rechamber
-// working a bolt-action's bolt, reload, reloadEmpty, reloadStart, reloadEnd, melee; adsUp into aiming down the sights,
-// aimed held there, adsFire, adsRechamber, adsDown back), each an xanim or null, which move the hands' bones as well as
-// the gun's, and the muzzle flash seen in first person, an effect or null. Null without a gunModel or when it is
-// missing.
-// The game reloads an empty clip with reloadEmpty. `segmented` says the reload goes one round at a time, as a
-// shotgun's: reloadStart, then reload or reloadEmpty for each round. Any reload ends with reloadEnd.
+// the hands' tag_weapon (player.js createActor), with its view animations (gunAnims), and the muzzle flash seen in
+// first person, an effect or null. Null without a gunModel or when it is missing.
 export function buildGun(weapon, search) {
   const file = readWeaponFile(weapon, search)
   const rig = file?.gunModel && buildRig([xmodelPath(file.gunModel)], search)
   if (!rig) return null
+  const { segmented, ...anims } = gunAnims(file, search)
+  return { ...rig, anims, segmented, flash: file.viewFlashEffect ? buildEffect(file.viewFlashEffect, search) : null }
+}
+
+// The view animations of the weapon file `file` by what they are for (idle, idleEmpty, fire, fireLast, rechamber
+// working a bolt-action's bolt, reload, reloadEmpty, reloadStart, reloadEnd, melee, holdFire as a grenade's pin comes
+// out, raise, drop; adsUp into aiming down the sights, aimed held there, adsFire, adsFireLast, adsRechamber, adsDown
+// back), each an xanim or null, which move the hands' bones as well as the gun's. The game reloads an empty clip with
+// reloadEmpty. `segmented` says the reload goes one round at a time, as a shotgun's: reloadStart, then reload or
+// reloadEmpty for each round. Any reload ends with reloadEnd.
+export function gunAnims(file, search) {
   const xanim = (key) => file[key] && buildAnim(file[key], search)
   const idleAnim = xanim('idleAnim')
   const adsUpAnim = xanim('adsUpAnim')
@@ -165,8 +171,9 @@ export function buildGun(weapon, search) {
   // An action holds the idle's pose for the bones it does not move, and averages with `aim`'s last pose on bones
   // both move.
   const action = (key, aim) => blending(holding(xanim(key), idleAnim), aim)
-  // The game stretches a reload animation over its time in the weapon file, and plays none whose time is 0.
-  const stretched = (key, time, over = time) => (+time && +over ? timed(action(key, adsDownAnim), +over) : null)
+  // The game stretches a reload, raise or drop animation over its time in the weapon file, and plays none
+  // whose time is 0 (cg_weapons.c CG_WeaponAnimRate).
+  const stretched = (key, time, over = time, aim = adsDownAnim) => (+time && +over ? timed(action(key, aim), +over) : null)
   const segmented = file.segmentedReload === '1'
   const reload = stretched('reloadAnim', file.reloadTime)
   // The game reloads an empty clip with reload when the weapon fires no bullets; a weapon file without a weaponType
@@ -174,11 +181,12 @@ export function buildGun(weapon, search) {
   const bullets = (file.weaponType ?? 'bullet').toLowerCase() === 'bullet'
   const idle = blending(idleAnim, adsDownAnim)
   const adsUp = blending(adsUpAnim, idleAnim)
-  const aimed = adsUp && lastPose(adsUp)
-  const adsDown = blending(adsDownAnim, idleAnim)
-  const anims = {
+  return {
+    segmented,
     idle,
+    idleEmpty: action('emptyIdleAnim', adsDownAnim),
     fire: action('fireAnim', adsDownAnim),
+    fireLast: action('lastShotAnim', adsDownAnim),
     rechamber: action('rechamberAnim', adsDownAnim),
     reload,
     reloadEmpty: bullets ? stretched('reloadEmptyAnim', file.reloadEmptyTime) : reload,
@@ -186,13 +194,16 @@ export function buildGun(weapon, search) {
     // Stretched over reloadTime, not reloadEndTime, as the game does; reloadEndTime only decides whether it plays.
     reloadEnd: stretched('reloadEndAnim', file.reloadEndTime, file.reloadTime),
     melee: action('meleeAnim', adsDownAnim),
+    holdFire: stretched('holdFireAnim', file.holdFireTime),
+    raise: stretched('raiseAnim', file.raiseTime),
+    drop: stretched('dropAnim', file.dropTime),
     adsUp,
-    adsDown,
-    aimed,
+    adsDown: blending(adsDownAnim, idleAnim),
+    aimed: adsUp && lastPose(adsUp),
     adsFire: action('adsFireAnim', adsUpAnim),
+    adsFireLast: action('adsLastShotAnim', adsUpAnim),
     adsRechamber: action('adsRechamberAnim', adsUpAnim),
   }
-  return { ...rig, anims, segmented, flash: file.viewFlashEffect ? buildEffect(file.viewFlashEffect, search) : null }
 }
 
 // The game's fonts for game-hud.js, with their atlases among `images`.
