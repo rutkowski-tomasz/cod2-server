@@ -1,0 +1,115 @@
+# before: node tools/modelview/modelview.js render ... (the CoD2 assets as CoD2 draws them)
+# after:  run in a repo whose .rawfront-build is 0.17, after
+#   node tools/rawfrontexport/rawfrontexport.js all convert.jsonc --tools /usr/local/bin/rawfront-tools
+#   rawfront-tools import content --out nl-infected
+# convert.jsonc: { "maps": ["mp_box"], "weapons": { "mp40_mp": {}, "beretta_mp": {}, "hbat_mp": {} }, "characters": ["american_normandy", "iwx_xenonnazi"] }
+# The scenarios use a mod `show/`: nl-infected's built files copied, plus show/gametypes/tdm/tdm.server.luau (below).
+# An item's first-person screenshot shows Raw Front's mannequin arms; the scenario through the hunter's eyes shows his hands.
+
+mp40_idle_before:      node tools/modelview/modelview.js render mp40_mp --size 1280x720
+mp40_idle_after:       rawfront-tools screenshot nl-infected/weapons/mp40/mp40.item.luau --person first --no-band
+mp40_aim_before:       node tools/modelview/modelview.js render mp40_mp --anim aimed --size 1280x720
+mp40_aim_after:        rawfront-tools screenshot nl-infected/weapons/mp40/mp40.item.luau --person first --act aim --time 1 --no-band
+mp40_reload_before:    node tools/modelview/modelview.js render mp40_mp --anim reload --frames 6
+mp40_reload_after:     rawfront-tools screenshot nl-infected/weapons/mp40/mp40.item.luau --person first --act reload --frames 6 --no-band
+beretta_*:             the same with beretta_mp and nl-infected/weapons/beretta/beretta.item.luau
+hbat_idle_before:      node tools/modelview/modelview.js render hbat_mp --size 1280x720
+hbat_idle_after:       rawfront-tools screenshot nl-infected/weapons/hbat/hbat.item.luau --person first --no-band
+hbat_melee_before:     node tools/modelview/modelview.js render hbat_mp --anim melee --frames 6
+hbat_melee_after:      rawfront-tools screenshot nl-infected/weapons/hbat/hbat.item.luau --person first --act melee --frames 6 --no-band
+hunter_standing_before: node tools/modelview/modelview.js render playerbody_american_normandy01 --attach head_us_ranger_frank,helmet_us_ranger_generic --anim pb_stand_alert --frames 1 --cam 30,5,120 --size 1280x720
+hunter_standing_after:  rawfront-tools screenshot hunter_view.scenario.luau --time 4 --no-band
+zombie_standing_before: node tools/modelview/modelview.js render hbat_mp --person third --body iwx_xenonnazi --frames 1 --cam 30,5,120 --size 1280x720
+zombie_standing_after:  rawfront-tools screenshot zombie_view.scenario.luau --time 4 --no-band
+hunter_running_before:  node tools/modelview/modelview.js render playerbody_american_normandy01 --attach head_us_ranger_frank,helmet_us_ranger_generic --anim pb_combatrun_forward_loop_rifles --frames 3 --cam 90,5,130
+hunter_running_after:   rawfront-tools screenshot hunter_run.scenario.luau --frames 3 --time 5.55 --end 5.95 --no-band
+zombie_running_before:  node tools/modelview/modelview.js render hbat_mp --person third --body iwx_xenonnazi --anim pb_combatrun_forward_loop_pistol --frames 3 --cam 90,5,130
+zombie_running_after:   rawfront-tools screenshot zombie_run.scenario.luau --frames 3 --time 5.55 --end 5.95 --no-band
+mp40_in_the_hunters_hands_after: rawfront-tools screenshot mp40.scenario.luau --frames 4 --time 1.5 --end 6 --no-band
+mp40_fire_and_reload_after.mp4:  rawfront-tools record mp40.scenario.luau --time 1.5 --end 7
+
+The *_view and *_run scenarios are show.scenario.luau with its camera line changed:
+  hunter_view: camera(centre + vector.create(-2.3, 1.3, 2.6), centre + vector.create(-0.8, 1.0, 0))
+  zombie_view: camera(centre + vector.create(2.3, 1.3, 2.6), centre + vector.create(0.8, 1.0, 0))
+  hunter_run:  camera(centre + vector.create(-4.5, 1.2, 3.8), centre + vector.create(-0.8, 0.9, 3.8))
+  zombie_run:  camera(centre + vector.create(4.5, 1.2, 3.8), centre + vector.create(0.8, 0.9, 3.8))
+
+==> show.scenario.luau
+-- nL's hunter and zombie skins in third person: standing still, then running forward from 5 s.
+map("testbed.map")
+local clients = network({ clients = 2, mod = "show", gametype = "tdm" })
+duration = 8
+local centre = marker("crowd").pos
+camera(centre + vector.create(-5, 1.4, 3), centre + vector.create(0, 1, 3))
+for _, client in clients do
+	input(client, { forward = 0 })
+end
+local running = false
+function on_tick(t)
+	if t > 5 and not running then
+		running = true
+		for _, client in clients do
+			input(client, { forward = 1 })
+		end
+	end
+end
+
+==> mp40.scenario.luau
+-- The MP40 in the hunter's hands (viewmodel_hands_cloth), through his eyes: a burst from 2 s, a reload from 3.5 s.
+map("testbed.map")
+local clients = network({ clients = 1, mod = "show", gametype = "tdm", follow = true })
+duration = 8
+camera(marker("crowd").pos + vector.create(0, 2, -4), marker("crowd").pos)
+input(clients[1], { forward = 0 })
+local step = 0
+function on_tick(t)
+	if t > 2 and step == 0 then
+		step = 1
+		input(clients[1], { forward = 0, fire = true })
+	elseif t > 3.2 and step == 1 then
+		step = 2
+		input(clients[1], { forward = 0 })
+	elseif t > 3.5 and step == 2 then
+		step = 3
+		key(clients[1], "R", true)
+	elseif t > 3.6 and step == 3 then
+		step = 4
+		key(clients[1], "R", false)
+	end
+end
+
+==> show/gametypes/tdm/tdm.server.luau
+-- Shows nL's two skins for the PR's pictures: client 1 the hunter (american_normandy01, Frank's head, the helmet)
+-- holding the MP40, client 2 the zombie (iwx_xenonnazi) holding the bat, side by side at the testbed's crowd marker.
+local SKINS = {
+	{ body = "characters/playerbody_american_normandy01", arms = "characters/viewmodel_hands_cloth", item = "weapons/mp40", head = "characters/heads/head_us_ranger_frank", hat = "characters/hats/helmet_us_ranger_generic" },
+	{ body = "characters/iwx_xenonnazi", arms = "characters/viewmodel_hands_german_winter", item = "weapons/hbat" },
+}
+local joined = 0
+for _, skin in SKINS do
+	for _, model in { skin.body, skin.arms, skin.head, skin.hat } do
+		preload("model", model)
+	end
+	preload("item", skin.item)
+end
+
+on("joined", function(e)
+	local p = e.player
+	joined += 1
+	local skin = SKINS[joined]
+	if not skin then
+		return
+	end
+	p:set_team(joined)
+	p:set_model(skin.body)
+	p:set_arms_model(skin.arms)
+	p:give_item(skin.item, 1)
+	p:respawn()
+	local centre = markers("crowd")[1].position
+	p:set_position(centre + vector.create((joined - 1.5) * 1.6, 0, 0))
+	p:set_angles({ yaw = 0 })
+	for _, model in { skin.head, skin.hat } do
+		spawn_model(model):attach(p, { bone = "head" })
+	end
+end)
+
