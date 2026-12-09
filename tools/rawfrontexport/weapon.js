@@ -1,21 +1,20 @@
 // A CoD2 weapon file as a Raw Front weapon: its gun and hands with their view animations through
-// `rawfront-tools convert --weapon` (`guides/weapon-with-arms.md`), its sounds and icons, and its item file (item.js).
+// `rawfront-tools convert --weapon` (`guides/weapon-with-arms.md`), joined with its sounds (weapon-sounds.js), icons
+// and item file (item.js).
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { readRig } from '../shared/xmodel.js'
 import { readWeaponFile, xmodelPath, gunAnims } from '../mapview/bundle.js'
-import { withLocalNormals, joinRigs, writeSkinned, poseAt, compose, invert } from './skinned.js'
-import { handsSkeleton, skeletonFile } from './arms.js'
+import { withLocalNormals, joinRigs, writeSkinned } from './skinned.js'
+import { poseAt, compose, invert } from './pose.js'
+import { handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
-import { isMelee, aims, itemOf } from './item.js'
-import { convertSound } from './sound.js'
+import { isMelee, aims, itemOf, whyLeftOut } from './item.js'
+import { convertWeaponSounds } from './weapon-sounds.js'
 import { convertImage } from './image.js'
 import { luauModule } from './luau.js'
-import { readSoundAliases } from '../mapview/sound-aliases.js'
-import { METRES_PER_INCH } from './axes.js'
-import { toMillimetre, toThousandth } from './numbers.js'
 
 // Each view animation (gunAnims') by the name Raw Front plays it as, the idle first: the weapon rests as the first
 // animation starts. `aimed` ones play with the sights up; `like` names the animation Raw Front plays in its place, so
@@ -36,7 +35,7 @@ const CLIPS = [
   { anim: 'raise', name: 'raise', key: 'raiseAnim' },
   { anim: 'drop', name: 'lower', key: 'dropAnim' },
   { anim: 'adsFire', name: 'aim_fire', key: 'adsFireAnim', isAimed: true },
-  { anim: 'adsFireLast', name: 'aim_fire_last', key: 'adsLastShotAnim', isAimed: true },
+  { anim: 'adsFireLast', name: 'aim_fire_last', key: 'adsLastShotAnim', like: 'adsFireAnim', isAimed: true },
   { anim: 'adsRechamber', name: 'aim_rechamber', key: 'adsRechamberAnim', isAimed: true },
 ]
 
@@ -49,17 +48,15 @@ export function clipsOf(file, anims) {
 // The name Raw Front's files give the weapon `weapon`: mp40_mp is mp40.
 export const weaponName = (weapon) => assetName(weapon.replace(/_mp$/i, ''))
 
-// Converts the weapon file `weapon` into `<content>/weapons/<name>/` by `tools` (the published rawfront-tools, run in
-// `repo`), turned `turn` degrees (x, y, z) so its barrel faces +Z. Gives the files written, the weapon file and the
-// lengths in seconds of the animations written, by name, for its item file; throws on a missing model or a failed
-// convert.
-export function convertWeaponModel(weapon, search, { repo, content }, { tools, turn }) {
-  const file = readWeaponFile(weapon, search)
-  if (!file) throw new Error(`${weapon}: no weapon file weapons/mp/${weapon}`)
+// Converts the weapon `weapon`, its weapon file `file`, into `<content>/weapons/<name>/` by `tools` (the published
+// rawfront-tools, run in `repo`), turned `turn` degrees (x, y, z) so its barrel faces +Z. Gives the animations written
+// and their lengths in seconds by name, for its sounds and item file, and the materials skipped; throws on a missing
+// model or a failed convert.
+export function convertWeaponModel(weapon, file, search, { repo, content }, { tools, turn }) {
   const name = weaponName(weapon)
   const hands = readRig([xmodelPath(file.handModel)], search)
   const gun = readRig([xmodelPath(file.gunModel)], search)
-  if (!hands || !gun) throw new Error(`${weapon}: its model ${hands ? file.gunModel : file.handModel} is missing`)
+  if (!hands || !gun) throw new Error(`its model ${hands ? file.gunModel : file.handModel} is missing`)
   const rig = joinRigs(withLocalNormals(hands), withLocalNormals(gun), 'tag_weapon')
   const root = gun.bones[0].name
   const rootIndex = hands.bones.length
@@ -94,83 +91,46 @@ export function convertWeaponModel(weapon, search, { repo, content }, { tools, t
     const out = join(content, 'weapons', name)
     rmSync(out, { recursive: true, force: true })
     const run = spawnSync(tools, ['convert', source, '--weapon', root, '--turn', turn.join(','), '--out', out], { cwd: repo, encoding: 'utf8' })
-    if (run.status !== 0) throw new Error(`${weapon}: ${tools} convert failed:\n${run.stdout}${run.stderr}`)
+    if (run.status !== 0) throw new Error(`${tools} convert failed: ${run.error?.message ?? `${run.stdout}${run.stderr}`.trim()}`)
     const lengths = Object.fromEntries(clips.map((clip) => [clip.name, Math.max(1, anims[clip.anim].frames - 1) / anims[clip.anim].fps]))
-    return { name, file, anims, clips, lengths, skipped: written.skipped, said: `${run.stdout}${run.stderr}`.trim() }
+    return { anims, clips, lengths, skipped: written.skipped }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
 }
 
-// The sounds each animation plays, by the weapon file's keys: others hear `<key>`, the holder `<key>Player`.
-const SOUNDS = [
-  { name: 'fire', key: 'fireSound' },
-  { name: 'fire_last', key: 'lastShotSound' },
-  { name: 'rechamber', key: 'rechamberSound' },
-  { name: 'reload', key: 'reloadSound' },
-  { name: 'reload_empty', key: 'reloadEmptySound' },
-  { name: 'reload_start', key: 'reloadStartSound' },
-  { name: 'reload_end', key: 'reloadEndSound' },
-  { name: 'melee', key: 'meleeSwipeSound' },
-  { name: 'raise', key: 'raiseSound' },
-  { name: 'lower', key: 'putawaySound' },
-]
-// The keys naming the sounds a view animation's notetracks play, by the notetrack's name in lower case.
-const NOTETRACK_SOUNDS = ['A', 'B', 'C', 'D'].map((letter) => [`notetracksound${letter.toLowerCase()}`, `noteTrackSound${letter}`])
-
-// Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds and icons, and its item
-// file `<mod>/weapons/<name>/<name>.item.luau`. `sounds` keeps the aliases converted, shared by the weapons of a run.
-// Gives the files written, the alias module's entries and the warnings.
-export function convertWeapon(weapon, search, paths, options, sounds = new Map()) {
-  const model = convertWeaponModel(weapon, search, paths, options)
-  const { name, file, anims, clips, lengths } = model
-  const files = []
-  const warnings = [...model.skipped.map((skipped) => `${skipped}, not drawn`)]
-  const aliases = readSoundAliases(search)
-  const sound = (alias) => {
-    if (!alias) return null
-    if (!sounds.has(alias)) {
-      const converted = convertSound(alias, aliases, search, paths.content)
-      if (converted.why) warnings.push(converted.why)
-      else files.push(...converted.files)
-      sounds.set(alias, converted)
-    }
-    return sounds.get(alias).why ? null : sounds.get(alias)
+// Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds (weapon-sounds.js) and
+// icons, and its item file `<mod>/weapons/<name>/<name>.item.luau`. `sounds` keeps the aliases converted, shared by
+// the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
+// converted writes nothing and says why in its warnings.
+export function convertWeapon(weapon, search, paths, { tools, turn, sounds }) {
+  const name = weaponName(weapon)
+  const file = readWeaponFile(weapon, search)
+  if (!file) return { name, files: [], entries: [], warnings: [`no weapon file weapons/mp/${weapon}`] }
+  const why = whyLeftOut(file)
+  if (why) return { name, files: [], entries: [], warnings: [`${why}, left out`] }
+  let model
+  try {
+    model = convertWeaponModel(weapon, file, search, paths, { tools, turn })
+  } catch (error) {
+    return { name, files: [], entries: [], warnings: [`${error.message}, left out`] }
   }
-  const entry = (converted) => [toThousandth(converted.delaySeconds), converted.path]
-  const played = new Set(['fire', 'fire_last', 'rechamber', 'reload', 'reload_empty', 'reload_start', 'reload_end', ...clips.map((clip) => clip.name)])
-  const others = {}
-  const own = {}
-  for (const { name: animation, key } of SOUNDS) {
-    if (!played.has(animation) || (isMelee(file) && animation !== 'melee' && animation !== 'raise' && animation !== 'lower')) continue
-    const heard = sound(file[key])
-    const ownHeard = sound(file[`${key}Player`])
-    if (heard) others[animation] = [entry(heard)]
-    if (ownHeard) own[animation] = [entry(ownHeard)]
-  }
-  for (const clip of clips) {
-    const anim = anims[clip.anim]
-    const notes = (anim.notes ?? []).flatMap(({ name: note, share }) => {
-      const key = NOTETRACK_SOUNDS.find(([track]) => track === note.toLowerCase())?.[1]
-      const heard = key && sound(file[key])
-      return heard ? [[toThousandth(share * lengths[clip.name] + heard.delaySeconds), heard.path]] : []
-    })
-    if (notes.length) own[clip.name] = [...(own[clip.name] ?? others[clip.name] ?? []), ...notes]
-  }
-  const fire = sound(file.fireSound)
-  const soundRange = fire ? Math.min(1000, toMillimetre(fire.distanceMax * METRES_PER_INCH)) : null
-
+  const { clips, lengths } = model
+  const warnings = model.skipped.map((skipped) => `${skipped}, not drawn`)
+  const heard = convertWeaponSounds(file, model, { search, content: paths.content, sounds })
+  const files = [...heard.files]
+  warnings.push(...heard.warnings)
   for (const icon of new Set([file.hudIcon, file.killIcon].filter(Boolean))) {
     const image = convertImage(icon, search, paths.content)
     if (image.why) warnings.push(image.why)
     else files.push(image.file)
   }
-  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: others, ownSounds: own, soundRange })
+  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange })
   warnings.push(...itemWarnings)
   const itemPath = join(paths.mod, 'weapons', name, `${name}.item.luau`)
   mkdirSync(dirname(itemPath), { recursive: true })
   writeFileSync(itemPath, luauModule(`${file.displayName}, converted from CoD2's weapon file weapons/mp/${weapon} by cod2-server's rawfrontexport.`, item))
   files.push(itemPath, ...readdirSync(join(paths.content, 'weapons', name)).map((written) => join(paths.content, 'weapons', name, written)))
-  const lines = [...sounds.values()].filter((converted) => !converted.why).map((converted) => converted.line)
-  return { name, files, lines, warnings }
+  const entries = [...sounds.values()].filter((converted) => !converted.why).map((converted) => converted.entry)
+  return { name, files, entries, warnings }
 }

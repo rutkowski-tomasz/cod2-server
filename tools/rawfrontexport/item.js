@@ -25,6 +25,13 @@ const LOCATIONS = {
 export const isMelee = (file) => +file.clipSize === 0
 // One that aims down its sights.
 export const aims = (file) => !isMelee(file) && file.aimDownSight === '1'
+// Why the weapon file `file` makes no Raw Front weapon yet, or null: a grenade's and a rocket's flight are Section 2's,
+// and a turret (`weaponClass` turret, as nL's mg42_bipod_stand_mp) is placed in the map, not carried.
+export function whyLeftOut(file) {
+  if (file.weaponType !== 'bullet') return `weaponType ${file.weaponType}: throwables and projectiles do not convert yet`
+  if (file.weaponClass === 'turret') return 'a turret does not convert'
+  return null
+}
 
 // The item file of the weapon file `file`, its model `model`, with `sounds` and `ownSounds` by animation and
 // `soundRange` in metres or null. Gives the item and the warnings: each key of `file` it drops, and a hit location
@@ -39,7 +46,8 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
   const pair = (min, max) => [number(min), number(max)]
   const warnings = []
   const item = { title: file.displayName, model }
-  read.add('displayName')
+  // Only a weapon whyLeftOut takes comes here, a bullet weapon or a melee one.
+  read.add('displayName').add('weaponType')
 
   const melee = { melee_damage: Math.max(1, number('meleeDamage')), melee_seconds: number('meleeTime'), melee_delay_seconds: number('meleeDelay') }
   if (isMelee(file)) {
@@ -56,6 +64,7 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
       if (left !== key && number(left) !== number(key)) warnings.push(`${key} ${number(key)} and ${left} ${number(left)} differ: Raw Front's sides are one, the right's taken`)
       if (number(key) !== 1) scales[part] = number(key)
     }
+    // Raw Front has one head, so locHead is taken and locHelmet left out; nothing is hit at locNone or locGun.
     read.add('locHelmet').add('locNone').add('locGun')
     if (Object.keys(scales).length) item.location_damage_scales = scales
     item.fire_interval_seconds = number('fireTime')
@@ -64,10 +73,17 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
     if (number('shotCount') > 1) item.pellet_count = number('shotCount')
     item.range = RANGE
     item.penetration_depth = flag('armorPiercing') ? PENETRATION.armorPiercing : flag('rifleBullet') ? PENETRATION.rifle : PENETRATION.pistol
+    // Raw Front refuses a cone at rest wider than the most; CoD2 takes it, as model_1887_mp's 5 against 4.
+    const cone = (min, max) => {
+      const [atRest, most] = pair(min, max)
+      if (atRest <= most) return [atRest, most]
+      warnings.push(`${min} ${atRest} is above ${max} ${most}: both ${most}`)
+      return [most, most]
+    }
     item.spread = {
-      standing: pair('hipSpreadStandMin', 'hipSpreadMax'),
-      crouched: pair('hipSpreadDuckedMin', 'hipSpreadDuckedMax'),
-      prone: pair('hipSpreadProneMin', 'hipSpreadProneMax'),
+      standing: cone('hipSpreadStandMin', 'hipSpreadMax'),
+      crouched: cone('hipSpreadDuckedMin', 'hipSpreadDuckedMax'),
+      prone: cone('hipSpreadProneMin', 'hipSpreadProneMax'),
       per_shot: number('hipSpreadFireAdd'),
       moving: number('hipSpreadMoveAdd'),
       turning: number('hipSpreadTurnAdd'),
@@ -104,7 +120,6 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
       if (flag('adsFire')) item.can_fire_from_hip = false
     }
     read.add('aimDownSight')
-    if (file.weaponType === 'bullet') read.add('weaponType')
     Object.assign(item, melee)
     if (soundRange !== null) item.sound_range = soundRange
   }

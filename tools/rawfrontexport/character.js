@@ -5,9 +5,10 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readRig } from '../shared/xmodel.js'
 import { xmodelPath, buildAnim } from '../mapview/bundle.js'
-import { withLocalNormals, writeSkinned, poseAt } from './skinned.js'
+import { withLocalNormals, writeSkinned } from './skinned.js'
+import { poseAt } from './pose.js'
 import { writeStaticSurfaces } from './model.js'
-import { bodySkeleton, handsSkeleton, skeletonFile } from './arms.js'
+import { bodySkeleton, handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
 
 // CoD2's hands keep their joints where their bones' vertices meet, which bends no arm, so the arms are bound as they
@@ -29,8 +30,9 @@ export function readSkins(config) {
   return skins
 }
 
-// Converts the skin `skin` into `content/characters/`: `<body>/`, `heads/`, `hats/` and `<hands>/`. Gives the files
-// written and the warnings.
+// Converts the skin `skin`: its bodies into `content/characters/<body>/`, its heads and hats into
+// `content/characters/heads/` and `hats/`, and its hands into `content/arms/<hands>/`. Gives the files written and the
+// warnings.
 export function convertCharacter(skin, search, content) {
   const files = []
   const warnings = []
@@ -53,7 +55,7 @@ export function convertCharacter(skin, search, content) {
     const rig = readRig([xmodelPath(skin.hands)], search)
     const name = assetName(skin.hands)
     const pose = { bindAnim: buildAnim(ARMS_POSE, search) }
-    keep(rig && writeHumanoid(join(content, 'characters', name, `${name}.gltf`), withLocalNormals(rig), handsSkeleton(), pose, search), skin.hands)
+    keep(rig && writeHumanoid(join(content, 'arms', name, `${name}.gltf`), withLocalNormals(rig), handsSkeleton(), pose, search), skin.hands)
   }
   return { files, warnings }
 }

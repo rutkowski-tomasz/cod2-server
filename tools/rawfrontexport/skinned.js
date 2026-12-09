@@ -4,8 +4,9 @@
 import { dirname } from 'node:path'
 import { Gltf } from './gltf.js'
 import { materials } from './materials.js'
-import { merge } from './model.js'
+import { merge } from './surfaces.js'
 import { modelPoint } from './axes.js'
+import { localPoseAt, poseAt, compose, invert, rotate, conjugate, add } from './pose.js'
 
 const IDENTITY = [0, 0, 0, 1]
 
@@ -34,38 +35,6 @@ export function joinRigs(rig, attached, attachTo) {
     bones: [...rig.bones, ...attached.bones.map((b) => ({ ...b, parent: b.parent < 0 ? at : b.parent + first }))],
     surfaces: [...rig.surfaces, ...attached.surfaces.map((s) => ({ ...s, skinIndices: s.skinIndices.map((i) => i + first) }))],
   }
-}
-
-// Each bone's turn and place from its parent, `{ rotation, translation }`, at `frame` of `anim` (none: the rig's own
-// pose). An xanim's rotation replaces a bone's own; its translation is an offset from the bone's place in the model
-// file (`fileOffset`). A bone the animation leaves alone keeps its place in the rig.
-export function localPoseAt(bones, anim, frame) {
-  const keyed = new Map((anim?.bones ?? []).map((b) => [b.name, b]))
-  return bones.map((bone) => {
-    const track = keyed.get(bone.name)
-    const rotation = track?.rotations ? keyAt(track.rotations, frame, 4) : bone.rotation
-    const delta = track?.translations && keyAt(track.translations, frame, 3)
-    return { rotation, translation: delta ? add(delta, bone.fileOffset) : bone.offset }
-  })
-}
-
-// localPoseAt's pose from the model's origin.
-export function poseAt(bones, anim, frame) {
-  const local = localPoseAt(bones, anim, frame)
-  const world = []
-  bones.forEach((bone, i) => world.push(bone.parent < 0 ? local[i] : compose(world[bone.parent], local[i])))
-  return world
-}
-
-// The value of `keys` (`size` numbers each) at `frame`, between the keys around it: rotations by slerp, as three.js
-// plays a quaternion track, the rest linearly.
-export function keyAt({ frames, values }, frame, size) {
-  const value = (i) => values.slice(i * size, i * size + size)
-  const next = frames.findIndex((f) => f >= frame)
-  if (next < 0) return value(frames.length - 1)
-  if (next === 0 || frames[next] === frame) return value(next)
-  const share = (frame - frames[next - 1]) / (frames[next] - frames[next - 1])
-  return size === 4 ? slerp(value(next - 1), value(next), share) : value(next - 1).map((v, k) => v + (value(next)[k] - v) * share)
 }
 
 // Writes `path` (.gltf) of the rig `bones` and `surfaces` (withLocalNormals'), one mesh a material, its images as PNGs
@@ -120,31 +89,35 @@ export function writeSkinned(path, { bones, surfaces, markers = [], clips = [], 
   }
   for (const [i, list] of children) if (list.length) gltf.json.nodes[nodes[joint.get(i)]].children = list
 
-  for (const { name, anim, view } of clips) {
-    const end = Math.max(1, anim.frames - 1)
-    const times = (frames) => frames.map((f) => f / anim.fps)
-    const channels = []
-    for (const track of anim.bones) {
-      const i = bones.findIndex((b) => b.name === track.name)
-      if (!isKept[i] || (i === 0 && view)) continue
-      if (track.rotations) {
-        const keys = lasting(track.rotations, end, 4)
-        channels.push({ node: nodes[joint.get(i)], path: 'rotation', times: times(keys.frames), values: chunks(keys.values, 4).flatMap(modelQuaternion) })
-      }
-      if (track.translations) {
-        const keys = lasting(track.translations, end, 3)
-        const values = chunks(keys.values, 3).flatMap((delta) => modelPoint(add(delta, bones[i].fileOffset)))
-        channels.push({ node: nodes[joint.get(i)], path: 'translation', times: times(keys.frames), values })
-      }
-    }
-    if (view) {
-      const held = inRawFront(view)
-      channels.push({ node: nodes[0], path: 'rotation', times: times([0, end]), values: [...held.rotation, ...held.rotation] })
-      channels.push({ node: nodes[0], path: 'translation', times: times([0, end]), values: [...held.translation, ...held.translation] })
-    }
-    gltf.animation(name, channels)
-  }
+  for (const clip of clips) writeClip(gltf, clip, bones, isKept, (i) => nodes[joint.get(i)])
   return { files: [...(gltf.write(path) ?? []), ...files], joints: kept.map((i) => bones[i].name), skipped: [...skipped] }
+}
+
+// Adds the animation `name` of `anim` to `gltf`, its channels on the joints `isKept` marks, `nodeOf` giving a bone's
+// node; `view`, if given, holds the first bone at that turn and place through it.
+function writeClip(gltf, { name, anim, view }, bones, isKept, nodeOf) {
+  const end = Math.max(1, anim.frames - 1)
+  const times = (frames) => frames.map((f) => f / anim.fps)
+  const channels = []
+  for (const track of anim.bones) {
+    const i = bones.findIndex((b) => b.name === track.name)
+    if (!isKept[i] || (i === 0 && view)) continue
+    if (track.rotations) {
+      const keys = lasting(track.rotations, end, 4)
+      channels.push({ node: nodeOf(i), path: 'rotation', times: times(keys.frames), values: chunks(keys.values, 4).flatMap(modelQuaternion) })
+    }
+    if (track.translations) {
+      const keys = lasting(track.translations, end, 3)
+      const values = chunks(keys.values, 3).flatMap((delta) => modelPoint(add(delta, bones[i].fileOffset)))
+      channels.push({ node: nodeOf(i), path: 'translation', times: times(keys.frames), values })
+    }
+  }
+  if (view) {
+    const held = inRawFront(view)
+    channels.push({ node: nodeOf(0), path: 'rotation', times: times([0, end]), values: [...held.rotation, ...held.rotation] })
+    channels.push({ node: nodeOf(0), path: 'translation', times: times([0, end]), values: [...held.translation, ...held.translation] })
+  }
+  gltf.animation(name, channels)
 }
 
 // Whether each bone is a joint: one some vertex follows, one above it, or one `keep` names.
@@ -202,43 +175,4 @@ function columns({ rotation: [x, y, z, w], translation: [tx, ty, tz] }) {
   ]
 }
 
-export const compose = (a, b) => ({ rotation: multiply(a.rotation, b.rotation), translation: add(rotate(a.rotation, b.translation), a.translation) })
-
-export function invert({ rotation, translation }) {
-  const back = conjugate(rotation)
-  return { rotation: back, translation: rotate(back, translation).map((x) => -x) }
-}
-
-const conjugate = ([x, y, z, w]) => [-x, -y, -z, w]
 const chunks = (values, size) => Array.from({ length: values.length / size }, (_, i) => values.slice(i * size, i * size + size))
-const add = (a, b) => a.map((x, k) => x + b[k])
-
-function multiply([ax, ay, az, aw], [bx, by, bz, bw]) {
-  return [
-    aw * bx + ax * bw + ay * bz - az * by,
-    aw * by - ax * bz + ay * bw + az * bx,
-    aw * bz + ax * by - ay * bx + az * bw,
-    aw * bw - ax * bx - ay * by - az * bz,
-  ]
-}
-
-export function rotate([qx, qy, qz, qw], [x, y, z]) {
-  const tx = 2 * (qy * z - qz * y)
-  const ty = 2 * (qz * x - qx * z)
-  const tz = 2 * (qx * y - qy * x)
-  return [x + qw * tx + qy * tz - qz * ty, y + qw * ty + qz * tx - qx * tz, z + qw * tz + qx * ty - qy * tx]
-}
-
-function slerp(a, b, share) {
-  const dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
-  const to = dot < 0 ? b.map((x) => -x) : b
-  const cos = Math.abs(dot)
-  if (cos > 0.9995) {
-    const mixed = a.map((x, k) => x + (to[k] - x) * share)
-    const length = Math.hypot(...mixed)
-    return mixed.map((x) => x / length)
-  }
-  const angle = Math.acos(cos)
-  const [fromA, fromB] = [Math.sin((1 - share) * angle), Math.sin(share * angle)].map((w) => w / Math.sin(angle))
-  return a.map((x, k) => x * fromA + to[k] * fromB)
-}

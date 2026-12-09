@@ -44,8 +44,10 @@ if (values.help || !commands[command] || !target || (command !== 'all' && !value
 }
 const repo = resolve(command === 'all' ? dirname(target) : values.out)
 const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected'), scriptDir: LIBRARY_SCRIPTS }
-const sounds = new Map()
-const done = commands[command](target, createSearch())
+// What a command takes besides its target: the rawfront-tools to convert weapons with, the turn of a weapon given by
+// --turn, and the sound aliases converted, by name, shared by every asset of a run.
+const run = { tools: values.tools, turn: values.turn?.split(',').map(Number) ?? VIEWMODEL_TURN, sounds: new Map() }
+const done = commands[command](target, createSearch(), run)
 for (const { name, files, warnings } of [done].flat()) {
   console.log(`${name}: ${files.length} files`)
   for (const warning of warnings) console.warn(`warning: ${warning.startsWith(`${name}: `) ? '' : `${name}: `}${warning}`)
@@ -76,17 +78,17 @@ function convertSkin(target, search) {
   return { name: target, ...convertCharacter(skin, search, paths.content) }
 }
 
-function convertWeaponCommand(target, search, settings = {}) {
-  const turn = settings.turn ?? values.turn?.split(',').map(Number) ?? VIEWMODEL_TURN
-  const { name, files, lines, warnings } = convertWeapon(target, search, paths, { tools: values.tools, turn }, sounds)
-  files.push(writeAliasModule(paths.mod, lines))
+function convertWeaponCommand(target, search, { tools, turn, sounds }) {
+  const { name, files, entries, warnings } = convertWeapon(target, search, paths, { tools, turn, sounds })
+  if (files.length) files.push(writeAliasModule(paths.mod, entries))
   return { name, files, warnings }
 }
 
-function convertAlias(target, search) {
-  const converted = convertSound(target, readSoundAliases(search), search, paths.content)
+function convertAlias(target, search, { sounds }) {
+  if (!sounds.has(target)) sounds.set(target, convertSound(target, readSoundAliases(search), search, paths.content))
+  const converted = sounds.get(target)
   if (converted.why) return { name: target, files: [], warnings: [converted.why] }
-  return { name: target, files: [...converted.files, writeAliasModule(paths.mod, [converted.line])], warnings: [] }
+  return { name: target, files: [...converted.files, writeAliasModule(paths.mod, [converted.entry])], warnings: [] }
 }
 
 function convertMaterial(target, search) {
@@ -94,24 +96,25 @@ function convertMaterial(target, search) {
   return image.why ? { name: target, files: [], warnings: [image.why] } : { name: target, files: [image.file], warnings: [] }
 }
 
-// Each asset convert.jsonc lists, by its own command and settings, the sources each read noted for ASSETS.md.
-function convertAll(file, search) {
+// Each asset convert.jsonc lists, by its own command and settings, the sources each read noted for ASSETS.md. A
+// weapon's turn is its settings', else none.
+function convertAll(file, search, { tools, sounds }) {
   const listed = readJsonc(file)
   const each = (names) => (Array.isArray(names) ? names.map((name) => [name, {}]) : Object.entries(names ?? {}))
   const done = []
-  const run = (kind, convert, names) => {
+  const convertEach = (kind, convert, names) => {
     for (const [name, settings] of each(names)) {
       const read = recording(search)
-      const converted = convert(name, read, settings)
+      const converted = convert(name, read, { tools, turn: settings.turn ?? VIEWMODEL_TURN, sounds })
       done.push({ ...converted, name: `${kind} ${converted.name}`, sources: read.sources })
     }
   }
   for (const [name] of each(listed.maps)) done.push({ ...convertMapCommand(name), name: `map ${name}` })
-  run('model', convertModel, listed.models)
-  run('character', convertSkin, listed.characters)
-  run('weapon', convertWeaponCommand, listed.weapons)
-  run('sound', convertAlias, listed.sounds)
-  run('image', convertMaterial, listed.images)
+  convertEach('model', convertModel, listed.models)
+  convertEach('character', convertSkin, listed.characters)
+  convertEach('weapon', convertWeaponCommand, listed.weapons)
+  convertEach('sound', convertAlias, listed.sounds)
+  convertEach('image', convertMaterial, listed.images)
   writeAssetsFile(repo, done)
   return done
 }

@@ -11,7 +11,7 @@ const DELTA = 2
 // Then the bone names, then each bone's rotation and translation keys. Returns null for another version.
 // Rotations take the parent's frame; translations are offsets from the bone's position in the model. `looping` says
 // whether the game loops it. Last come its notetracks, `notes`: each a name and its frame, read as a share of the
-// animation's frames (xanim_load_obj.c).
+// animation's length, its frames less one, the loop's frame counted (xanim_load_obj.c, numframes).
 export function parseXAnim(buf) {
   if (buf.readUInt16LE(0) !== VERSION) return null
   let frames = buf.readUInt16LE(2)
@@ -57,7 +57,7 @@ export function parseXAnim(buf) {
     const name = buf.toString('latin1', o, end)
     const frame = buf.readUInt16LE(end + 1)
     o = end + 3
-    notes.push({ name, share: frame / buf.readUInt16LE(2) })
+    notes.push({ name, share: frame / Math.max(1, frames - 1) })
   }
   return { fps, frames, looping: !!(flags & LOOPING), bones, notes }
 }

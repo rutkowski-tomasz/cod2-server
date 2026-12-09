@@ -22,7 +22,7 @@ test('mp40_mp converts into a weapon, its animations, sounds and item file', { s
   const repo = scratch(context)
   writeFileSync(join(repo, '.rawfront-build'), '0.17\n')
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
-  const { name, lines } = convertWeapon('mp40_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0] })
+  const { name, entries } = convertWeapon('mp40_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
   assert.equal(name, 'mp40')
   const written = readdirSync(join(repo, 'content/weapons/mp40')).sort()
   for (const clip of ['idle', 'fire', 'reload', 'raise', 'lower', 'melee', 'aim_fire']) assert.ok(written.includes(`${clip}.animation.jsonc`), clip)
@@ -31,7 +31,7 @@ test('mp40_mp converts into a weapon, its animations, sounds and item file', { s
   assert.match(item, /model = "weapons\/mp40"/)
   assert.match(item, /magazine_round_count = 32,/)
   assert.match(item, /fire = \{ \{ 0, "sounds\/weap_mp40_fire" \} \}/)
-  assert.ok(lines.some((line) => line.startsWith('weap_mp40_fire = ')))
+  assert.ok(entries.some((entry) => entry.name === 'weap_mp40_fire'))
   assert.ok(existsSync(join(repo, 'content/sounds/weap_mp40_fire.wav')))
 })
 
@@ -43,6 +43,23 @@ test('clips take the names Raw Front plays, one of an xanim its fallback plays l
   // A melee weapon plays no gun's clip, and one with no sights no aimed clip.
   assert.deepEqual(clipsOf({ clipSize: '0', aimDownSight: '1' }, anims).map((clip) => clip.name), ['idle', 'melee', 'lower'])
   assert.deepEqual(clipsOf({ ...gun, aimDownSight: '0' }, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower'])
+})
+
+test('a grenade or a rocket writes nothing and says why', (context) => {
+  const repo = scratch(context)
+  const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
+  for (const weapon of ['grenade_mp', 'panzerschreck_mp']) {
+    const done = convertWeapon(weapon, createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
+    assert.deepEqual(done.files, [])
+    assert.match(done.warnings[0], /^weaponType (grenade|projectile): throwables and projectiles do not convert yet/)
+  }
+})
+
+test('a hip spread at rest above its most is the most at both', () => {
+  const file = { displayName: 'Shotgun', clipSize: '6', hipSpreadStandMin: '5', hipSpreadMax: '4', hipSpreadDuckedMin: '2', hipSpreadDuckedMax: '3' }
+  const { item, warnings } = itemOf(file, { model: 'weapons/shotgun', sounds: {}, ownSounds: {}, soundRange: null })
+  assert.deepEqual([item.spread.standing, item.spread.crouched], [[4, 4], [2, 3]])
+  assert.ok(warnings.includes('hipSpreadStandMin 5 is above hipSpreadMax 4: both 4'))
 })
 
 test('an item file takes metres, a range and a penetration, and says what it drops', () => {
@@ -81,10 +98,11 @@ test('a sound alias of three files makes three sounds, and its module keeps the 
   assert.deepEqual(fire.files.map((file) => file.slice(content.length + 1)), ['sounds/weap_gun_fire.wav', 'sounds/weap_gun_fire_2.wav', 'sounds/weap_gun_fire_3.wav'])
   assert.deepEqual([fire.path, fire.delaySeconds, fire.distanceMax], ['sounds/weap_gun_fire', 0.05, 2000])
   const mod = join(repo, 'nl-infected')
-  writeAliasModule(mod, [fire.line])
-  writeAliasModule(mod, [convertSound('weap_gun_reload', aliases, search, content).line])
+  writeAliasModule(mod, [fire.entry])
+  writeAliasModule(mod, [convertSound('weap_gun_reload', aliases, search, content).entry])
   const module = readFileSync(join(mod, 'sounds/aliases.shared.luau'), 'utf8')
   assert.match(module, /\tweap_gun_fire = \{\n\t\tsounds = \{ "sounds\/weap_gun_fire", "sounds\/weap_gun_fire_2", "sounds\/weap_gun_fire_3" \},\n\t\tvolume = \{ 0.6, 0.8 \},\n\t\tpitch = \{ 0.9, 1.1 \},\n\t\},/)
   assert.match(module, /\tweap_gun_reload = \{/)
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(mod, 'sounds/aliases.json'), 'utf8'))), ['weap_gun_fire', 'weap_gun_reload'])
   assert.deepEqual(convertSound('weap_none', aliases, search, content), { why: 'no sound alias weap_none' })
 })

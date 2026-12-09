@@ -1,7 +1,8 @@
 // Where converted files come from, for the repo's ASSETS.md: the iwds and folders each asset's sources were read from,
-// those of CoD2's own iw_*.iwd marked as Activision's, to be replaced.
+// those of CoD2's own game (cod2-binaries: its iw_*.iwd, localized_*_iw*.iwd and the rest) marked as Activision's, to
+// be replaced.
 import { writeFileSync } from 'node:fs'
-import { basename, relative, join } from 'node:path'
+import { relative, join } from 'node:path'
 
 // What an asset is made of; other reads, as sound aliases' tables, make no file.
 const SOURCE = /^(images|sound|xmodel|xmodelparts|xmodelsurfs|xanim|maps)\//i
@@ -28,7 +29,7 @@ export function recording(search) {
   }
 }
 
-const isActivisions = (source) => /^iw_\d+\.iwd$/i.test(basename(source))
+const isActivisions = (source) => /\/cod2-binaries\//.test(source)
 
 // Writes `<repo>/ASSETS.md`: each of `assets`, `{ name, files, sources }`, its files and where they come from.
 export function writeAssetsFile(repo, assets) {
@@ -45,8 +46,8 @@ export function writeAssetsFile(repo, assets) {
     '# Assets',
     '',
     'Written by cod2-server\'s `tools/rawfrontexport` `all`; never edit it by hand. Each converted asset, where its sources',
-    'come from and the files it wrote. Sources from CoD2\'s own `iw_*.iwd` are **Activision\'s**: they are to be replaced',
-    'before the mod is released.',
+    'come from and the files it wrote. Sources from CoD2\'s own game, `cod2-binaries`, are **Activision\'s**: they are to',
+    'be replaced before the mod is released.',
     '',
     ...rows.flat(),
   ].join('\n')

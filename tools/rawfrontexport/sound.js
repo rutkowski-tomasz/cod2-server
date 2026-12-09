@@ -1,6 +1,7 @@
 // CoD2 sound aliases as Raw Front sounds: each alias's first WAV as `content/sounds/<alias>.wav`, further ones as
 // `<alias>_2.wav`…, each one channel of 16 bits baked at the alias's middle volume; and the module
-// `sounds/aliases.shared.luau`, each alias's sounds and its volume and pitch ranges, for a mod to play one as CoD2 did.
+// `sounds/aliases.shared.luau`, each alias's sounds and its volume and pitch ranges, for a mod to play one as CoD2 did,
+// written from `sounds/aliases.json` beside it, which keeps the aliases between runs.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { assetName } from './names.js'
@@ -13,7 +14,8 @@ return {
 `
 
 // Converts the alias `alias` of `aliases` (readSoundAliases') into `content`. Gives its first sound's path as an item
-// names it, its delay and range in CoD2's inches, the files written and the module entry; or `{ why }`.
+// names it, its delay and range in CoD2's inches, the files written and the module's entry, `{ name, sounds, volume,
+// pitch }`; or `{ why }`.
 export function convertSound(alias, aliases, search, content) {
   const entries = aliases.get(alias.toLowerCase())
   if (!entries) return { why: `no sound alias ${alias}` }
@@ -31,19 +33,21 @@ export function convertSound(alias, aliases, search, content) {
     sounds.push(`sounds/${stem}`)
   }
   const [first] = entries
-  const line = `${name} = ${luau({ sounds, volume: [toThousandth(first.volMin), toThousandth(first.volMax)], pitch: [toThousandth(first.pitchMin), toThousandth(first.pitchMax)] }, 1)}`
-  return { path: sounds[0], delaySeconds: first.delayMs / 1000, distanceMax: first.distMax, files, line }
+  const entry = { name, sounds, volume: [toThousandth(first.volMin), toThousandth(first.volMax)], pitch: [toThousandth(first.pitchMin), toThousandth(first.pitchMax)] }
+  return { path: sounds[0], delaySeconds: first.delayMs / 1000, distanceMax: first.distMax, files, entry }
 }
 
-// Writes `lines` (convertSound's) into `<mod>/sounds/aliases.shared.luau`, keeping the aliases it held before.
-export function writeAliasModule(mod, lines) {
+// Adds `entries` (convertSound's) to `<mod>/sounds/aliases.json`, keeping the aliases it held before, and writes
+// `aliases.shared.luau` of them all. Gives the module's path.
+export function writeAliasModule(mod, entries) {
+  const data = join(mod, 'sounds', 'aliases.json')
+  const byName = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : {}
+  for (const { name, ...alias } of entries) byName[name] = alias
+  const names = Object.keys(byName).sort()
+  mkdirSync(dirname(data), { recursive: true })
+  writeFileSync(data, `${JSON.stringify(Object.fromEntries(names.map((name) => [name, byName[name]])), null, 2)}\n`)
   const path = join(mod, 'sounds', 'aliases.shared.luau')
-  const byName = new Map()
-  const held = existsSync(path) ? readFileSync(path, 'utf8') : ''
-  for (const match of held.matchAll(/^\t(\w+) = (\{\n(?:\t\t.*\n)*?\t\}),$/gm)) byName.set(match[1], `${match[1]} = ${match[2]}`)
-  for (const line of lines) byName.set(line.split(' ')[0], line)
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `${MODULE_HEAD}${[...byName.keys()].sort().map((key) => `\t${byName.get(key)},\n`).join('')}}\n`)
+  writeFileSync(path, `${MODULE_HEAD}${names.map((name) => `\t${name} = ${luau(byName[name], 1)},\n`).join('')}}\n`)
   return path
 }
 
