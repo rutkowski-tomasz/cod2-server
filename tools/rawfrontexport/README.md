@@ -60,7 +60,7 @@ Each list may be an object of settings by name instead. `all` also writes the re
 | `content/weapons/<weapon>/` | what `rawfront-tools convert` makes of the weapon: its `.glb` without hands, each clip an `.animation.jsonc`, its grasps; `<weapon>` is the file's name without `_mp` |
 | `nl-infected/weapons/<weapon>/<weapon>.item.luau` | its item file |
 | `content/sounds/<alias>.wav`, `<alias>_2.wav`… | each sound alias's files, one channel of 16 bits, baked at the middle of its volume range |
-| `nl-infected/sounds/aliases.shared.luau`, `aliases.json` | each alias converted: its sounds, volume and pitch ranges, for a mod's scripted plays; the JSON keeps them between runs, the module written from it |
+| `nl-infected/sounds/aliases.shared.luau` | each alias converted: its sounds, volume and pitch ranges, for a mod's scripted plays; written from `content/sounds/aliases.json`, which keeps them between runs and is not shipped |
 | `content/images/<material>.png` | an image, and a weapon's `hudIcon` and `killIcon`, for the mod's HUD; Raw Front 0.17's items have no icon |
 
 `gltf.js` writes glTF 2.0 with one `.bin` beside it, and nothing for a glTF that would hold no node; a map or model that draws nothing places no prop.

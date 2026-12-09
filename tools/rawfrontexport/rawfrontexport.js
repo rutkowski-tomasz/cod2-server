@@ -80,7 +80,7 @@ function convertSkin(target, search) {
 
 function convertWeaponCommand(target, search, { tools, turn, sounds }) {
   const { name, files, entries, warnings } = convertWeapon(target, search, paths, { tools, turn, sounds })
-  if (files.length) files.push(writeAliasModule(paths.mod, entries))
+  if (files.length) files.push(writeAliasModule(paths, entries))
   return { name, files, warnings }
 }
 
@@ -88,7 +88,7 @@ function convertAlias(target, search, { sounds }) {
   if (!sounds.has(target)) sounds.set(target, convertSound(target, readSoundAliases(search), search, paths.content))
   const converted = sounds.get(target)
   if (converted.why) return { name: target, files: [], warnings: [converted.why] }
-  return { name: target, files: [...converted.files, writeAliasModule(paths.mod, [converted.entry])], warnings: [] }
+  return { name: target, files: [...converted.files, writeAliasModule(paths, [converted.entry])], warnings: [] }
 }
 
 function convertMaterial(target, search) {

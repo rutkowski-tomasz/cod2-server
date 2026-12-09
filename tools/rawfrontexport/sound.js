@@ -1,7 +1,8 @@
 // CoD2 sound aliases as Raw Front sounds: each alias's first WAV as `content/sounds/<alias>.wav`, further ones as
 // `<alias>_2.wav`…, each one channel of 16 bits baked at the alias's middle volume; and the module
 // `sounds/aliases.shared.luau`, each alias's sounds and its volume and pitch ranges, for a mod to play one as CoD2 did,
-// written from `sounds/aliases.json` beside it, which keeps the aliases between runs.
+// written from the converter's own `content/sounds/aliases.json`, which keeps the aliases between runs and is never
+// shipped.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { assetName } from './names.js'
@@ -37,15 +38,16 @@ export function convertSound(alias, aliases, search, content) {
   return { path: sounds[0], delaySeconds: first.delayMs / 1000, distanceMax: first.distMax, files, entry }
 }
 
-// Adds `entries` (convertSound's) to `<mod>/sounds/aliases.json`, keeping the aliases it held before, and writes
-// `aliases.shared.luau` of them all. Gives the module's path.
-export function writeAliasModule(mod, entries) {
-  const data = join(mod, 'sounds', 'aliases.json')
+// Adds `entries` (convertSound's) to `<content>/sounds/aliases.json`, keeping the aliases it held before, and writes
+// `<mod>/sounds/aliases.shared.luau` of them all. Gives the module's path.
+export function writeAliasModule({ content, mod }, entries) {
+  const data = join(content, 'sounds', 'aliases.json')
   const byName = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : {}
   for (const { name, ...alias } of entries) byName[name] = alias
   const names = Object.keys(byName).sort()
   mkdirSync(dirname(data), { recursive: true })
   writeFileSync(data, `${JSON.stringify(Object.fromEntries(names.map((name) => [name, byName[name]])), null, 2)}\n`)
+  mkdirSync(join(mod, 'sounds'), { recursive: true })
   const path = join(mod, 'sounds', 'aliases.shared.luau')
   writeFileSync(path, `${MODULE_HEAD}${names.map((name) => `\t${name} = ${luau(byName[name], 1)},\n`).join('')}}\n`)
   return path
