@@ -1,6 +1,7 @@
 // CoD's axes and inches to Raw Front's axes and metres. CoD is Z-up with models facing +X; Raw Front is Y-up with
 // models facing +Z, and both are right-handed.
 import { anglesToMatrix } from '../mapview/math.js'
+import { toThousandth } from './numbers.js'
 
 export const METRES_PER_INCH = 0.0254
 
@@ -27,11 +28,9 @@ export function modelAngles(angles) {
   const pitch = Math.asin(Math.max(-1, Math.min(1, -r[1][2])))
   const yaw = Math.atan2(r[0][2], r[2][2])
   const roll = Math.atan2(r[1][0], r[1][1])
-  const degrees = (radians) => round(wrap(radians * 180 / Math.PI), 1000)
+  const degrees = (radians) => toThousandth(wrap(radians * 180 / Math.PI))
   return { yaw: degrees(yaw), pitch: degrees(-pitch), roll: degrees(roll) }
 }
-
-export const round = (value, per) => Math.round(value * per) / per || 0
 
 function wrap(degrees) {
   const wrapped = ((degrees + 180) % 360 + 360) % 360 - 180

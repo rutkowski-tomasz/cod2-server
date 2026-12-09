@@ -2,32 +2,34 @@
 import { join } from 'node:path'
 import { readRig } from '../shared/xmodel.js'
 import { Gltf } from './gltf.js'
-import { materials } from './images.js'
+import { materials } from './materials.js'
+import { assetName } from './names.js'
 import { modelPoint, modelDirection } from './axes.js'
+import { cross, dot } from '../mapview/math.js'
 
-// The prop's name of the xmodel `xmodel` (xmodel/prop_barrel_benzin): its name after xmodel/, in lowercase letters,
-// digits and _.
-export const propName = (xmodel) => xmodel.replace(/^xmodel\//i, '').toLowerCase().replace(/[^a-z0-9]/g, '_')
+// The prop's name of the xmodel `xmodel` (xmodel/prop_barrel_benzin): its name after xmodel/, as an asset's.
+export const propName = (xmodel) => assetName(xmodel.replace(/^xmodel\//i, ''))
 
 // Writes `folder/<name>.gltf` of the xmodel `xmodel`, its drawn meshes stopping nothing, as a map's collision comes
-// from its brushes. Gives the files written and the materials it skipped, or null when the model is missing.
+// from its brushes; its see-through materials drawn from both sides, as CoD2 draws a model's. Gives the files written,
+// the materials it skipped, each with why, and whether it draws anything; null when the model is missing.
 export function writeStaticModel(xmodel, folder, search) {
   const rig = readRig([xmodel], search)
   if (!rig) return null
-  const name = propName(xmodel)
-  const gltf = new Gltf('rawfrontexport')
-  const { drawn, files } = materials(search, folder)
+  const gltf = new Gltf()
+  const { look, files } = materials(search, folder)
   const skipped = new Set()
-  const byMaterial = Map.groupBy(rig.surfaces, (s) => s.material)
-  for (const [material, surfaces] of byMaterial) {
-    const look = drawn(material)
-    if (look.skip) { skipped.add(`${material} (${look.skip})`); continue }
-    const merged = merge(surfaces)
-    const index = gltf.material(look)
-    const mesh = gltf.mesh(material, [{ ...merged, material: index }])
-    gltf.node({ name: material, mesh, extras: { solid: false } })
+  for (const [material, surfaces] of Map.groupBy(rig.surfaces, (s) => s.material)) {
+    const drawn = look(material)
+    if (drawn.skip) {
+      if (drawn.skip !== 'tool') skipped.add(`${material}: ${drawn.why ?? drawn.skip}`)
+      continue
+    }
+    const mesh = gltf.mesh(material, [{ ...merge(surfaces), material: gltf.material({ ...drawn, doubleSided: drawn.alpha !== 'OPAQUE' }) }])
+    if (mesh !== null) gltf.node({ name: material, mesh, extras: { solid: false } })
   }
-  return { files: [...gltf.write(join(folder, `${name}.gltf`)), ...files], skipped: [...skipped] }
+  const written = gltf.write(join(folder, `${propName(xmodel)}.gltf`))
+  return { files: [...(written ?? []), ...files], skipped: [...skipped], isDrawn: written !== null }
 }
 
 // `surfaces` as one primitive in Raw Front's axes, each triangle turned to face the way its corners' normals do.
@@ -52,12 +54,10 @@ function merge(surfaces) {
 
 // Whether the triangle a, b, c, counterclockwise, faces away from its corners' normals.
 function facesAway(positions, normals, a, b, c) {
-  const p = (i) => positions.slice(i * 3, i * 3 + 3)
-  const [pa, pb, pc] = [p(a), p(b), p(c)]
-  const u = [pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]]
-  const v = [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]]
-  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+  const point = (i) => positions.slice(i * 3, i * 3 + 3)
+  const [pa, pb, pc] = [point(a), point(b), point(c)]
+  const facing = cross([pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]], [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]])
   let along = 0
-  for (const i of [a, b, c]) along += n[0] * normals[i * 3] + n[1] * normals[i * 3 + 1] + n[2] * normals[i * 3 + 2]
+  for (const i of [a, b, c]) along += dot(facing, normals.slice(i * 3, i * 3 + 3))
   return along < 0
 }

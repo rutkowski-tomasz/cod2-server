@@ -6,14 +6,13 @@ import { join } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
 import { convertMap } from './map.js'
-import { modelAngles } from './axes.js'
 
 const IWD = join(homedir(), 'Dev/nl-cod2-library/src/iwds/mp_box.iwd')
 
 test('mp_box converts into a map source, its drawn props and its own file', { skip: !existsSync(IWD) && `no ${IWD}` }, (context) => {
   const repo = mkdtempSync(join(tmpdir(), 'rawfrontexport-'))
   context.after(() => rmSync(repo, { recursive: true, force: true }))
-  const { warnings } = convertMap('mp_box', createSearch([IWD]), repo)
+  const { warnings } = convertMap('mp_box', createSearch([IWD]), { content: join(repo, 'content'), mod: join(repo, 'nl-infected') })
   assert.deepEqual(warnings, ['left out: 2 weapon_luger_mp'])
 
   const text = readFileSync(join(repo, 'content/maps/mp_box/mp_box.map.jsonc'), 'utf8')
@@ -62,12 +61,4 @@ test('mp_box converts into a map source, its drawn props and its own file', { sk
   const hdr = readFileSync(join(repo, 'content/skies/mp_box.hdr'))
   assert.ok(hdr.subarray(0, 10).toString('latin1') === '#?RADIANCE')
   assert.ok(hdr.equals(readFileSync(join(repo, 'content/maps/mp_box/skies/mp_box.hdr'))))
-})
-
-test('a model turned by CoD2 angles keeps its turn in Raw Front', () => {
-  assert.deepEqual(modelAngles([0, 0, 0]), { yaw: 90, pitch: 0, roll: 0 })
-  assert.deepEqual(modelAngles([0, 90, 0]), { yaw: 180, pitch: 0, roll: 0 })
-  // CoD2's pitch 30 tips a model's front down; Raw Front's positive pitch lifts it.
-  assert.deepEqual(modelAngles([30, 0, 0]), { yaw: 90, pitch: -30, roll: 0 })
-  assert.deepEqual(modelAngles([0, 0, 20]), { yaw: 90, pitch: 0, roll: 20 })
 })

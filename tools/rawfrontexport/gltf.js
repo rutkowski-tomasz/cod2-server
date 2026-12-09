@@ -10,7 +10,7 @@ const ARRAY_BUFFER = 34962
 const ELEMENT_ARRAY_BUFFER = 34963
 
 export class Gltf {
-  constructor(generator) {
+  constructor(generator = 'cod2-server tools/rawfrontexport') {
     this.json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], textures: [], images: [], samplers: [{}], accessors: [], bufferViews: [], buffers: [] }
     this.chunks = []
     this.byteLength = 0
@@ -66,8 +66,11 @@ export class Gltf {
   }
 
   // Each primitive: positions, normals and uvs as flat arrays, indices, and its material's index, none for a clip.
+  // Gives null for a mesh of no triangles, which glTF cannot hold.
   mesh(name, primitives) {
-    const built = primitives.map(({ positions, normals, uvs, indices, material }) => {
+    const drawn = primitives.filter((primitive) => primitive.indices.length)
+    if (!drawn.length) return null
+    const built = drawn.map(({ positions, normals, uvs, indices, material }) => {
       const attributes = { POSITION: this.accessor(positions, 'VEC3', FLOAT, { bounds: true, target: ARRAY_BUFFER }) }
       if (normals) attributes.NORMAL = this.accessor(normals, 'VEC3', FLOAT, { target: ARRAY_BUFFER })
       if (uvs) attributes.TEXCOORD_0 = this.accessor(uvs, 'VEC2', FLOAT, { target: ARRAY_BUFFER })
@@ -92,17 +95,16 @@ export class Gltf {
     return index
   }
 
-  // Writes `path` (.gltf) and its buffer beside it, and gives both paths.
+  // Writes `path` (.gltf) and its buffer beside it, and gives both paths; writes nothing and gives null when no node
+  // was added, as a glTF of nothing draws nothing.
   write(path) {
+    if (!this.json.nodes.length) return null
     mkdirSync(dirname(path), { recursive: true })
     const bin = path.replace(/\.gltf$/, '.bin')
-    const json = { ...this.json }
-    for (const key of ['materials', 'textures', 'images', 'meshes']) if (!json[key].length) delete json[key]
+    const json = Object.fromEntries(Object.entries(this.json).filter(([, value]) => !Array.isArray(value) || value.length))
     if (!json.textures) delete json.samplers
-    if (this.byteLength) json.buffers = [{ uri: basename(bin), byteLength: this.byteLength }]
-    else for (const key of ['buffers', 'bufferViews', 'accessors']) delete json[key]
+    json.buffers = [{ uri: basename(bin), byteLength: this.byteLength }]
     writeFileSync(path, JSON.stringify(json))
-    if (!this.byteLength) return [path]
     writeFileSync(bin, Buffer.concat(this.chunks))
     return [path, bin]
   }

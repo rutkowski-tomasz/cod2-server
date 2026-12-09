@@ -17,19 +17,21 @@ node --test tools/rawfrontexport/*.test.js
 |---|---|
 | `content/maps/<map>/<map>.map.jsonc` | the map source: collision shapes, markers, lamps, triggers and placed props |
 | `content/maps/<map>/props/geometry/world.gltf` | every drawn surface of the world, one mesh a material, each `solid: false`; its images as PNGs beside it |
-| `content/maps/<map>/props/geometry/<part>.gltf` | each brush model (`script_brushmodel`, doors) as a part of its own, with clip meshes from its brushes |
+| `content/maps/<map>/props/geometry/<part>.gltf` | each brush model (`script_brushmodel`, doors) as a part of its own, with clip meshes from its brushes; the file named by its `targetname`, `_2`, `_3`… where two would share a name |
 | `content/maps/<map>/<map>_load.png` | the loading screen, `loadscreen_<map>`, when the map has one |
-| `content/props/cod2/<xmodel>/<xmodel>.gltf` | each `misc_model`'s xmodel, its first LOD in its bind pose, each mesh `solid: false` |
+| `content/props/cod2/<xmodel>/<xmodel>.gltf` | each `misc_model`'s xmodel, its first LOD in its bind pose, each mesh `solid: false`, its see-through materials drawn from both sides as CoD2 draws a model's |
 | `content/skies/<map>.hdr`, `nl-infected/skies/<map>.jsonc` | the map's sky and its own file |
 | `content/maps/<map>/skies/<map>.hdr`, `nl-infected/maps/<map>/skies/<map>.jsonc` | the same sky again, for Raw Front 0.17's tools (see below) |
 | `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["zom"]`, `sky: { image: "skies/<map>" }`, fog |
 
-`gltf.js` writes glTF 2.0 with one `.bin` beside it. Skins and animations go in the same way: one more list each, their accessors from `accessor`.
+`gltf.js` writes glTF 2.0 with one `.bin` beside it, and nothing for a glTF that would hold no node; a map or model that draws nothing places no prop. Skins and animations go in the same way: one more list each, their accessors from `accessor`.
+
+The code: `map.js` converts a map, one function a kind of entity; `collision.js` makes its shapes and clip meshes, `floor.js` drops spawns, `triggers.js` its triggers, `source.js` writes the source, `sky.js` the sky, `materials.js` CoD2 materials as glTF's, `model.js` an xmodel as a prop, `axes.js` CoD2's axes as Raw Front's.
 
 ## How CoD2 maps into Raw Front
 
 - **Axes:** a map's (x, y, z) inches are Raw Front's (x, z, −y) × 0.0254 metres; a model's (x, y, z) are (y, z, x), as CoD2 models face +X and Raw Front's +Z. A yaw is CoD2's + 90°.
-- **Drawn surfaces:** blend techsets are `BLEND`, alpha-test ones and images with alpha (but `replace` techsets) `MASK` at 0.4, water a 55 % opaque `BLEND`, `unlit` techsets emissive, as mapview draws them. Tool, sky, decal and multiply or add blend materials are not drawn; decals and those blends are warned of.
+- **Drawn surfaces:** blend techsets are `BLEND`, alpha-test ones and images with alpha (but `replace` techsets) `MASK` at 0.4, water a 55 % opaque `BLEND`, `unlit` techsets emissive, as mapview draws them. Tool, sky, decal and multiply or add blend materials are not drawn, nor a blend layer: a blend surface most of whose triangles have their middle on a drawn surface that hides what is behind it, in its plane and facing its way, as a sign painted on a wall. Every surface not drawn but tools and the sky is warned of, a missing material or image too.
 - **Collision:** each brush is a `shape` of its faces. What stops players (contents solid, glass or player clip) is `tools/no_mantle`, `tools/ladder` on a ladder's faces, and the brush's surface clip within 2 inches of a `mantle_on` or `mantle_over` brush, as CoD2 mantles only there. What stops shots (solid, glass, shot clip) and projectiles (solid, glass, missile clip) is a second shape of `tools/clip_<surface>` with that `solid`, the surface CoD2's surface type; a brush of the surface default that stops all three is one shape with `solid: "all"`. Patch triangles are shapes of `tools/no_mantle` stopping everything, 256 triangles each.
 - **Markers:** `mp_ctf_spawn_allied`, `mp_ctf_spawn_axis` and `mp_tdm_spawn` are `spawn_allies`, `spawn_axis` and `spawn_tdm`, each dropped onto the first floor below it, as nL's `placeSpawnpoint` drops spawns. `mp_global_intermission` is `intermission`, and each named `script_origin` a marker of its `targetname`.
 - **Lamps:** each `light` is a point lamp: `range` its `radius` × 0.0254 (300 inches without), its `_color` kept, its intensity 18 candela per square metre of range, tuned so mp_box, mp_cake and mp_skyscraper are about as bright as mapview's lightmaps.
@@ -47,5 +49,5 @@ The import checks a map's `sky.image` against the skies built at the mod's root,
 
 - **Ladders and ledges on parts.** A prop's faces cannot be `tools/ladder` or `tools/no_mantle`, so a part's clips are plain: anything on a moving brush model is mantled over and no ladder there is climbed.
 - **Patch surfaces.** Patch triangles carry no material, so bullets hit them as the surface default.
-- **Vertex-blended layers and decals**, which are not drawn.
+- **Blend layers and decals**, which are not drawn. A glTF surface in the plane of another flickers against it, and Raw Front 0.17 reads a glTF's vertex colours only as the weights of a layered material's layers, never as alpha. Layered materials could draw CoD2's vertex-blended layers, by finding each layer's triangles in the surface under it; of the 82 maps of nl-cod2-library only mp_throne's `v_woodfloor01dec` fades by vertex alpha.
 - **Weapons on the floor** (`weapon_*`) and other entities the game spawns from script.

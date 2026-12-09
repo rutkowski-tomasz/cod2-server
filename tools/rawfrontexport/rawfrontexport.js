@@ -25,6 +25,7 @@ const libraryIwd = join(LIBRARY_IWDS, `${target}.iwd`)
 const iwd = target.endsWith('.iwd') ? target : existsSync(libraryIwd) ? libraryIwd : null
 const name = basename(target, '.iwd')
 const search = createSearch(iwd ? [iwd] : [])
-const { files, warnings, counts } = convertMap(name, search, values.out, { scriptDir: LIBRARY_SCRIPTS })
+const paths = { content: join(values.out, 'content'), mod: join(values.out, 'nl-infected'), scriptDir: LIBRARY_SCRIPTS }
+const { files, warnings, counts } = convertMap(name, search, paths)
 console.log(`${name}: ${files.length} files in ${values.out}; ${Object.entries(counts).map(([kind, count]) => `${count} ${kind}`).join(', ')}`)
 for (const warning of warnings) console.warn(`warning: ${warning}`)

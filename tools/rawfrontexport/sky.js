@@ -1,7 +1,11 @@
 // A map's sky as one HDR photo, latitude by longitude as Raw Front's import reads it: CoD's sky cube, or mapview's
 // flat sky colour for a map without one, with a small bright sun painted in, so the import finds the sun there.
-import { writeFileSync, mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { decodeIwi } from '../shared/iwi.js'
+import { anglesToForward, normalize, parseVec } from '../mapview/math.js'
+import { mapDirection } from './axes.js'
+import { toThousandth } from './numbers.js'
 
 const WIDTH = 2048
 const HEIGHT = WIDTH / 2
@@ -12,10 +16,54 @@ const LEAST_LIGHT = 0.001
 // The painted sun: its radius, and how many times the sky's mean light it is.
 const SUN_RADIUS = 0.5 * Math.PI / 180
 const SUN_OVER_SKY = 2000
+// The sun's light a CoD2 sunlight of 1 is, so mapview's default sunlight of 1.2 is Raw Front's default sun of 2.1.
+const SUN_LIGHT_SCALE = 2.1 / 1.2
+// mapview's sun where a map sets none.
+const DEFAULT_SUN = { direction: [-50, 40, 0], light: 1.2, color: [1, 1, 1] }
+// CoD2's night skies, dimmed; every other sky is a day's.
+const NIGHT_SKIES = /^(sky_black|creep_nightsky|sky_spooky_lf|sky_space)$/
+const NIGHT_BRIGHTNESS = 0.25
+
+// Writes the sky of the map `name`: `sky`, its sky material and that material's image, or none, under `worldspawn`'s
+// sun; the photo into `content` and its own file into `mod`. Gives the files written, the image the map's own file
+// names and warnings.
+export function writeMapSky({ name, worldspawn, sky, search, content, mod }) {
+  const warnings = []
+  const iwi = sky?.image && search.read(`images/${sky.image}.iwi`)
+  const cube = iwi && decodeIwi(iwi)
+  const faces = cube?.faces?.map((rgba) => ({ width: cube.width, height: cube.height, rgba }))
+  if (sky && !faces) warnings.push(`sky ${sky.material}: its image ${sky.image} is missing or not a cube, the flat sky instead`)
+  const light = worldspawn.sunlight ? +worldspawn.sunlight : DEFAULT_SUN.light
+  const color = worldspawn.suncolor ? parseVec(worldspawn.suncolor) : DEFAULT_SUN.color
+  const isNight = NIGHT_SKIES.test(sky?.material ?? '')
+  const skyFile = { time_of_day: isNight ? 'night' : 'day', sun_light: color.map((c) => toThousandth(c * light * SUN_LIGHT_SCALE)) }
+  if (isNight) skyFile.brightness = NIGHT_BRIGHTNESS
+  // The sky is built twice: in the mod's skies/, where the import's check of the map's file looks for it, and in the
+  // map's own skies/, where Raw Front 0.17's tools look for it when they draw the map, through the map's folder and
+  // stock alone. The game finds the map's copy first.
+  const hdr = join(content, 'skies', `${name}.hdr`)
+  const mapCopy = join(content, 'maps', name, 'skies', `${name}.hdr`)
+  writeSky(hdr, faces, sunDirection(worldspawn))
+  mkdirSync(dirname(mapCopy), { recursive: true })
+  copyFileSync(hdr, mapCopy)
+  const files = [hdr, mapCopy]
+  for (const built of [join(mod, 'skies'), join(mod, 'maps', name, 'skies')]) {
+    mkdirSync(built, { recursive: true })
+    writeFileSync(join(built, `${name}.jsonc`), `${JSON.stringify(skyFile, null, 2)}\n`)
+    files.push(join(built, `${name}.jsonc`))
+  }
+  return { files, image: `skies/${name}`, warnings }
+}
+
+// The unit vector toward `worldspawn`'s sun in Raw Front's axes, mapview's without one.
+export function sunDirection(worldspawn) {
+  const angles = worldspawn.sundirection ? parseVec(worldspawn.sundirection) : DEFAULT_SUN.direction
+  return normalize(mapDirection(anglesToForward(angles)))
+}
 
 // Writes `path`: the sky of `faces` (CoD's six cube faces, +X, -X, +Y, -Y, +Z, -Z, each { width, height, rgba }),
 // or the flat sky without, its sun toward `sun`, a unit vector in Raw Front's axes.
-export function writeSky(path, faces, sun) {
+function writeSky(path, faces, sun) {
   const pixels = new Float32Array(WIDTH * HEIGHT * 3)
   for (let y = 0; y < HEIGHT; y++) {
     for (let x = 0; x < WIDTH; x++) {
@@ -37,12 +85,11 @@ export function writeSky(path, faces, sun) {
   }
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, radiance(pixels))
-  return [path]
 }
 
 // The direction through pixel (x, y) in Raw Front's axes, as its import lays a photo: the middle column along +Z,
 // columns turning right across it, row 0 straight up.
-function direction(x, y) {
+export function direction(x, y) {
   const turn = ((x + 0.5) / WIDTH - 0.5) * 2 * Math.PI
   const up = (0.5 - (y + 0.5) / HEIGHT) * Math.PI
   return [-Math.sin(turn) * Math.cos(up), Math.sin(up), Math.cos(turn) * Math.cos(up)]
