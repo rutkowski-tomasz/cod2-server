@@ -30,7 +30,7 @@ const USAGE = `usage: rawfrontexport.js <command> <target> --out <repo> [--tools
   weapon <weapon>        a weapon file of weapons/mp/, like mp40_mp; needs --tools; --turn x,y,z in degrees
   sound <alias>          a sound alias
   image <material>       a material as a HUD image
-  placements <folder>    nL's tables exported as CSV: each map's placements.jsonc and rotation.jsonc
+  placements <folder>    nL's tables exported as CSV: each map's placements and the rotation, as Luau
   all <convert.jsonc>    everything the file lists, into its folder, and its ASSETS.md; needs --tools
 
 Sources go into <repo>/content/, the files the mod reads as they are into <repo>/nl-infected/.`

@@ -66,8 +66,8 @@ Each list may be an object of settings by name instead. `all` also writes the re
 | `content/sounds/<alias>.wav`, `<alias>_2.wav`… | each sound alias's files, one channel of 16 bits, baked at the middle of its volume range |
 | `nl-infected/sounds/aliases.shared.luau` | each alias converted: its sounds, volume and pitch ranges, for a mod's scripted plays; written from `content/sounds/aliases.json`, which keeps them between runs and is not shipped |
 | `content/images/<material>.png` | an image, and a weapon's `hudIcon` and `killIcon`, for the mod's HUD; Raw Front 0.17's items have no icon |
-| `nl-infected/maps/<map>/placements.jsonc` | the map's rows of nL's tables, one entry a line, each naming its `kind`; written for each map the tables name |
-| `nl-infected/rotation.jsonc` | `cod2_zom_rotation`: each map's `map`, `name`, `is_in_turn`, `min_player_count` and `max_player_count`, in nL's order |
+| `nl-infected/maps/<map>/placements.server.luau` | a module returning the map's rows of nL's tables, one entry a line, each naming its `kind`; written for each map the tables name |
+| `nl-infected/rotation.server.luau` | a module returning `cod2_zom_rotation`: each map's `map`, `name`, `is_in_turn`, `min_player_count` and `max_player_count`, in nL's order |
 
 `gltf.js` writes glTF 2.0 with one `.bin` beside it, and nothing for a glTF that would hold no node; a map or model that draws nothing places no prop.
 
@@ -95,7 +95,7 @@ The code: `rawfrontexport.js` runs the commands; `map.js` converts a map, one fu
 
 ## Placements
 
-`placements` reads the eight tables Raw Front's IN-89 plan names, each `cod2_zom_<table>.csv` with a header row, as nL's export holds them. nL keeps every number as an integer of thousandths (`int(origin * 1000)`), its lengths in inches: they come out in metres and Raw Front's axes, positions to the millimetre, as the map converter writes markers. A position is where nL stores it: a player's feet when the spot was placed, 0.125 inch over the floor. A turn is the map converter's for a placed model: `yaw` always, `pitch` and `roll` where not 0 (no row has them).
+`placements` reads the eight tables Raw Front's IN-89 plan names, each `cod2_zom_<table>.csv` with a header row, as nL's export holds them, and writes them as Luau modules of the server's alone. Raw Front 0.17 gives a mod no call to read a data file, and a layer's `.jsonc` files are client files, sent to every player who joins. So the gametype's `require("placements")` finds the module of the map played, in the map's layer, and `require("rotation")` the rotation, at the mod's root; no client is sent a `.server.luau`. The two names are the converter's: a hand-written module named `placements` or `rotation` would clash with them. nL keeps every number as an integer of thousandths (`int(origin * 1000)`), its lengths in inches: they come out in metres and Raw Front's axes, positions to the millimetre, as the map converter writes markers. A position is where nL stores it: a player's feet when the spot was placed, 0.125 inch over the floor. A turn is the map converter's for a placed model: `yaw` always, `pitch` and `roll` where not 0 (no row has them).
 
 | `kind` | From | Keys |
 |---|---|---|
@@ -109,7 +109,7 @@ The code: `rawfrontexport.js` runs the commands; `map.js` converts a map, one fu
 
 A map's entries go in this order, each table's in its rows' order. Of an edge nL reads only `type_mask`; `type`, `weight` and `select_position` are its older waypoint editor's, which the current one writes as 0. The tables' row ids are left out: only waypoints' and camp nodes' `uid`s are named by other rows. So is the rotation's `lastPlayedTimestamp`, the export's moment and not the mod's.
 
-A map not in `~/Dev/nl-cod2-library/src/iwds` is skipped, its rows of every table with it, with one warning naming them: seven off-turn rotation rows, three of them with mystery boxes and two with waypoints, and the waypoints of three maps with no rotation row (mp_boty, mp_starter, mp_thoringham). A mystery box whose `mapId` no rotation row has is skipped with a warning too. The biggest file, mp_forestcamp's (713 waypoints, 2,475 edges), is 3,283 lines and 354 KB.
+A map not in `~/Dev/nl-cod2-library/src/iwds` is skipped, its rows of every table with it, with one warning naming them: seven off-turn rotation rows, three of them with mystery boxes and two with waypoints, and the waypoints of three maps with no rotation row (mp_boty, mp_starter, mp_thoringham). A mystery box whose `mapId` no rotation row has is skipped with a warning too. The biggest file, mp_forestcamp's (713 waypoints, 2,475 edges), is 3,281 lines and 379 KB, and loads as a module.
 
 ## Raw Front 0.17's sky lookup
 

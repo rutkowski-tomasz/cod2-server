@@ -1,11 +1,13 @@
-// nL's tables of places, exported as CSV with a header row, as each map's placements.jsonc and the mod's
-// rotation.jsonc. nL keeps its numbers as integers of a thousandth (`int(origin * 1000)`), its lengths in inches.
+// nL's tables of places, exported as CSV with a header row, as Luau modules of the server's alone: each map's
+// placements.server.luau and the mod's rotation.server.luau. Raw Front 0.17 gives a mod no call to read a data file,
+// and sends clients every .jsonc of a layer, so a module is how the gametype reads them: `require("placements")` finds
+// the map played's copy, in its layer, and no client is sent a .server.luau. nL keeps its numbers as integers of a
+// thousandth (`int(origin * 1000)`), its lengths in inches.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { mapPoint, modelAngles, METRES_PER_INCH } from './axes.js'
 import { toMillimetre } from './numbers.js'
-
-const HEADER = '// Converted from nL\'s tables by cod2-server\'s tools/rawfrontexport.\n'
+import { luau } from './luau.js'
 
 // Each table's kind of entry, in the order a map's file lists them, with the column naming its map and the entry it
 // makes of a row. A mystery box names its map by the rotation's id, its `mapId`.
@@ -19,8 +21,8 @@ const KINDS = [
   { table: 'waypoints_camp_groups_stages', kind: 'camp_group_stage', entry: (row) => ({ group: +row.campGroup, stage: +row.stage }) },
 ]
 
-// Writes `<mod>/maps/<map>/placements.jsonc` for each map the CSVs in `folder` name, and `<mod>/rotation.jsonc`. A
-// map `hasMap` refuses is skipped, with one warning naming its rows.
+// Writes `<mod>/maps/<map>/placements.server.luau` for each map the CSVs in `folder` name, and
+// `<mod>/rotation.server.luau`. A map `hasMap` refuses is skipped, with one warning naming its rows.
 export function convertPlacements(folder, { mod }, hasMap) {
   const rotation = readTable(folder, 'rotation')
   const mapOfId = new Map(rotation.map((row) => [row.id, row.map]))
@@ -62,20 +64,23 @@ export function convertPlacements(folder, { mod }, hasMap) {
 
   const files = []
   for (const [map, entries] of byMap) {
-    const path = join(mod, 'maps', map, 'placements.jsonc')
+    const path = join(mod, 'maps', map, 'placements.server.luau')
     mkdirSync(join(mod, 'maps', map), { recursive: true })
-    writeFileSync(path, listFile('placements', entries))
+    writeFileSync(path, listModule(`nL's places on ${map}, each naming its kind.`, entries))
     files.push(path)
   }
-  const rotationPath = join(mod, 'rotation.jsonc')
+  const rotationPath = join(mod, 'rotation.server.luau')
   mkdirSync(mod, { recursive: true })
-  writeFileSync(rotationPath, listFile('maps', maps))
+  writeFileSync(rotationPath, listModule('nL\'s rotation, cod2_zom_rotation, in its order.', maps))
   files.push(rotationPath)
   return { files, warnings }
 }
 
-// A JSONC object of one list, `key`, each entry on a line of its own, so a map of 2,475 edges is a file to open.
-const listFile = (key, entries) => `${HEADER}{\n  "${key}": [\n${entries.map((entry) => `    ${JSON.stringify(entry)}`).join(',\n')}\n  ]\n}\n`
+// A module returning `entries`, each on a line of its own, so a map of 2,475 edges is a file to open.
+function listModule(what, entries) {
+  const line = (entry) => `\t{ ${Object.entries(entry).map(([key, value]) => `${key} = ${luau(value)}`).join(', ')} },\n`
+  return `-- ${what} Converted from nL's tables by cod2-server's tools/rawfrontexport.\nreturn {\n${entries.map(line).join('')}}\n`
+}
 
 // An edge between two waypoints, by their uids, and its stance as nL's bitmask of edge types (bit 0 normal, 1 crouch,
 // 2 prone, 3 ladder, 4 jump, 5 mantle, 6 high jump), the one column of the four nL reads. Its type (a bit's number),

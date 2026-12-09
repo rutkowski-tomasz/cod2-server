@@ -18,9 +18,10 @@ const TABLES = {
   waypoints_camp_groups_stages: ['id,mapName,campGroup,stage', '1,mp_one,2,3'],
 }
 
-const readJsonc = (path) => JSON.parse(readFileSync(path, 'utf8').replace(/^\/\/.*\n/, ''))
+// A module's entries, its lines between `return {` and `}`.
+const entries = (path) => readFileSync(path, 'utf8').split('\n').slice(2, -2)
 
-test('nL\'s eight tables convert into metres and Raw Front\'s axes, a file a map and the rotation', (context) => {
+test('nL\'s eight tables convert into metres and Raw Front\'s axes, a server module a map and the rotation', (context) => {
   const folder = mkdtempSync(join(tmpdir(), 'rawfrontexport-placements-'))
   context.after(() => rmSync(folder, { recursive: true, force: true }))
   for (const [table, lines] of Object.entries(TABLES)) writeFileSync(join(folder, `cod2_zom_${table}.csv`), `${lines.join('\n')}\n`)
@@ -28,22 +29,24 @@ test('nL\'s eight tables convert into metres and Raw Front\'s axes, a file a map
 
   const { files, warnings } = convertPlacements(folder, { mod }, (map) => map !== 'mp_gone')
   assert.deepEqual(warnings, ['mp_gone: not in the library, its rows skipped (1 mystery_box, 1 waypoint, 1 rotation)'])
-  assert.deepEqual(files, [join(mod, 'maps/mp_one/placements.jsonc'), join(mod, 'rotation.jsonc')])
+  assert.deepEqual(files, [join(mod, 'maps/mp_one/placements.server.luau'), join(mod, 'rotation.server.luau')])
   assert.ok(!existsSync(join(mod, 'maps/mp_gone')))
 
   // CoD's (x, y, z) inches are (x, z, -y) metres; a yaw is CoD's + 90°.
-  assert.deepEqual(readJsonc(join(mod, 'maps/mp_one/placements.jsonc')).placements, [
-    { kind: 'hq', position: [2.54, 0.206, -5.08], yaw: 180, radius: 3.81, height: 2.032, level: 4 },
-    { kind: 'mystery_box', position: [0, 0, 0], yaw: 0 },
-    { kind: 'surprise_box', position: [-2.54, 0, 0], yaw: -90 },
-    { kind: 'waypoint', uid: 1, position: [0, 0, -2.54] },
-    { kind: 'waypoint', uid: 2, position: [2.54, 0, 0] },
-    { kind: 'edge', from_uid: 1, to_uid: 2, type_mask: 1, type: 0, weight: 3.592, select_position: [1.27, 0, -1.27] },
-    { kind: 'edge', from_uid: 2, to_uid: 1, type_mask: 8, type: 0 },
-    { kind: 'camp_node', uid: 5, position: [0, 1.016, 0], group: 2 },
-    { kind: 'camp_group_stage', group: 2, stage: 3 },
+  const placements = join(mod, 'maps/mp_one/placements.server.luau')
+  assert.match(readFileSync(placements, 'utf8'), /^-- .*\nreturn \{\n/)
+  assert.deepEqual(entries(placements), [
+    '\t{ kind = "hq", position = { 2.54, 0.206, -5.08 }, yaw = 180, radius = 3.81, height = 2.032, level = 4 },',
+    '\t{ kind = "mystery_box", position = { 0, 0, 0 }, yaw = 0 },',
+    '\t{ kind = "surprise_box", position = { -2.54, 0, 0 }, yaw = -90 },',
+    '\t{ kind = "waypoint", uid = 1, position = { 0, 0, -2.54 } },',
+    '\t{ kind = "waypoint", uid = 2, position = { 2.54, 0, 0 } },',
+    '\t{ kind = "edge", from_uid = 1, to_uid = 2, type_mask = 1, type = 0, weight = 3.592, select_position = { 1.27, 0, -1.27 } },',
+    '\t{ kind = "edge", from_uid = 2, to_uid = 1, type_mask = 8, type = 0 },',
+    '\t{ kind = "camp_node", uid = 5, position = { 0, 1.016, 0 }, group = 2 },',
+    '\t{ kind = "camp_group_stage", group = 2, stage = 3 },',
   ])
-  assert.deepEqual(readJsonc(join(mod, 'rotation.jsonc')).maps, [
-    { map: 'mp_one', name: 'One', is_in_turn: true, min_player_count: 8, max_player_count: 64 },
+  assert.deepEqual(entries(join(mod, 'rotation.server.luau')), [
+    '\t{ map = "mp_one", name = "One", is_in_turn = true, min_player_count = 8, max_player_count = 64 },',
   ])
 })
