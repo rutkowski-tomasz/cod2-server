@@ -1,5 +1,4 @@
-// A glTF 2.0 writer: images by file, materials, meshes and nodes, written as a .gltf beside its .bin.
-// Skins and animations go in the same way when a model needs them: one more list each, its accessors from `accessor`.
+// A glTF 2.0 writer: images by file, materials, meshes, nodes, skins and animations, written as a .gltf beside its .bin.
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { dirname, basename } from 'node:path'
 
@@ -11,16 +10,16 @@ const ELEMENT_ARRAY_BUFFER = 34963
 
 export class Gltf {
   constructor(generator = 'cod2-server tools/rawfrontexport') {
-    this.json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], materials: [], textures: [], images: [], samplers: [{}], accessors: [], bufferViews: [], buffers: [] }
+    this.json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], skins: [], animations: [], materials: [], textures: [], images: [], samplers: [{}], accessors: [], bufferViews: [], buffers: [] }
     this.chunks = []
     this.byteLength = 0
     this.imageIndex = new Map()
   }
 
-  // `values` as an accessor of `type` (SCALAR, VEC2, VEC3, VEC4), each component `componentType`; positions take
-  // their bounds, as glTF asks.
+  // `values` as an accessor of `type` (SCALAR, VEC2, VEC3, VEC4, MAT4), each component `componentType`; positions
+  // and an animation's times take their bounds, as glTF asks.
   accessor(values, type, componentType = FLOAT, { bounds = false, target } = {}) {
-    const width = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type]
+    const width = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type]
     const Typed = { [FLOAT]: Float32Array, [UNSIGNED_SHORT]: Uint16Array, [UNSIGNED_INT]: Uint32Array }[componentType]
     const typed = values instanceof Typed ? values : Typed.from(values)
     const bytes = Buffer.from(typed.buffer, typed.byteOffset, typed.byteLength)
@@ -65,15 +64,18 @@ export class Gltf {
     return this.json.materials.push(material) - 1
   }
 
-  // Each primitive: positions, normals and uvs as flat arrays, indices, and its material's index, none for a clip.
-  // Gives null for a mesh of no triangles, which glTF cannot hold.
+  // Each primitive: positions, normals and uvs as flat arrays, indices, and its material's index, none for a clip; a
+  // skinned one also each corner's four joints and weights. Gives null for a mesh of no triangles, which glTF cannot
+  // hold.
   mesh(name, primitives) {
     const drawn = primitives.filter((primitive) => primitive.indices.length)
     if (!drawn.length) return null
-    const built = drawn.map(({ positions, normals, uvs, indices, material }) => {
+    const built = drawn.map(({ positions, normals, uvs, joints, weights, indices, material }) => {
       const attributes = { POSITION: this.accessor(positions, 'VEC3', FLOAT, { bounds: true, target: ARRAY_BUFFER }) }
       if (normals) attributes.NORMAL = this.accessor(normals, 'VEC3', FLOAT, { target: ARRAY_BUFFER })
       if (uvs) attributes.TEXCOORD_0 = this.accessor(uvs, 'VEC2', FLOAT, { target: ARRAY_BUFFER })
+      if (joints) attributes.JOINTS_0 = this.accessor(joints, 'VEC4', UNSIGNED_SHORT, { target: ARRAY_BUFFER })
+      if (weights) attributes.WEIGHTS_0 = this.accessor(weights, 'VEC4', FLOAT, { target: ARRAY_BUFFER })
       const primitive = { attributes, indices: this.accessor(indices, 'SCALAR', UNSIGNED_INT, { target: ELEMENT_ARRAY_BUFFER }) }
       if (material !== undefined) primitive.material = material
       return primitive
@@ -81,10 +83,30 @@ export class Gltf {
     return this.json.meshes.push({ name, primitives: built }) - 1
   }
 
+  // A skin of the nodes `joints`, each bound where `inverseBindMatrices` (16 numbers a joint, column by column)
+  // undoes.
+  skin(joints, inverseBindMatrices) {
+    return this.json.skins.push({ joints, inverseBindMatrices: this.accessor(inverseBindMatrices, 'MAT4') }) - 1
+  }
+
+  // An animation of `channels`, each moving a node's `path` (translation or rotation) through `values` at `times`
+  // seconds, linearly.
+  animation(name, channels) {
+    const samplers = []
+    const built = channels.map(({ node, path, times, values }) => {
+      const input = this.accessor(times, 'SCALAR', FLOAT, { bounds: true })
+      const output = this.accessor(values, path === 'rotation' ? 'VEC4' : 'VEC3')
+      const sampler = samplers.push({ input, output, interpolation: 'LINEAR' }) - 1
+      return { sampler, target: { node, path } }
+    })
+    return this.json.animations.push({ name, channels: built, samplers }) - 1
+  }
+
   // A node at the scene's root unless another's `children` names it.
-  node({ name, mesh, translation, rotation, scale, children, extras }, { root = true } = {}) {
+  node({ name, mesh, skin, translation, rotation, scale, children, extras }, { root = true } = {}) {
     const node = { name }
     if (mesh !== undefined) node.mesh = mesh
+    if (skin !== undefined) node.skin = skin
     if (translation) node.translation = translation
     if (rotation) node.rotation = rotation
     if (scale) node.scale = scale

@@ -1,0 +1,90 @@
+// node --test tools/rawfrontexport/*.test.js: converts mp40_mp through the published rawfront-tools, and checks the
+// clips, the item file's units and the sound aliases on made-up weapon files and aliases.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { createSearch } from '../shared/assets.js'
+import { convertWeapon, clipsOf } from './weapon.js'
+import { itemOf } from './item.js'
+import { convertSound, writeAliasModule, writeWav } from './sound.js'
+
+const TOOLS = process.env.RAWFRONT_TOOLS ?? '/usr/local/bin/rawfront-tools'
+
+function scratch(context) {
+  const repo = mkdtempSync(join(tmpdir(), 'rawfrontexport-'))
+  context.after(() => rmSync(repo, { recursive: true, force: true }))
+  return repo
+}
+
+test('mp40_mp converts into a weapon, its animations, sounds and item file', { skip: !existsSync(TOOLS) && `no ${TOOLS}` }, (context) => {
+  const repo = scratch(context)
+  writeFileSync(join(repo, '.rawfront-build'), '0.17\n')
+  const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
+  const { name, lines } = convertWeapon('mp40_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0] })
+  assert.equal(name, 'mp40')
+  const written = readdirSync(join(repo, 'content/weapons/mp40')).sort()
+  for (const clip of ['idle', 'fire', 'reload', 'raise', 'lower', 'melee', 'aim_fire']) assert.ok(written.includes(`${clip}.animation.jsonc`), clip)
+  assert.ok(written.includes('mp40.glb'))
+  const item = readFileSync(join(repo, 'nl-infected/weapons/mp40/mp40.item.luau'), 'utf8')
+  assert.match(item, /model = "weapons\/mp40"/)
+  assert.match(item, /magazine_round_count = 32,/)
+  assert.match(item, /fire = \{ \{ 0, "sounds\/weap_mp40_fire" \} \}/)
+  assert.ok(lines.some((line) => line.startsWith('weap_mp40_fire = ')))
+  assert.ok(existsSync(join(repo, 'content/sounds/weap_mp40_fire.wav')))
+})
+
+test('clips take the names Raw Front plays, one of an xanim its fallback plays left out', () => {
+  const anims = Object.fromEntries(['idle', 'fire', 'fireLast', 'reload', 'melee', 'adsFire', 'drop'].map((anim) => [anim, {}]))
+  const gun = { clipSize: '30', aimDownSight: '1', fireAnim: 'shoot', lastShotAnim: 'shoot' }
+  assert.deepEqual(clipsOf(gun, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower', 'aim_fire'])
+  assert.deepEqual(clipsOf({ ...gun, lastShotAnim: 'shoot_last' }, anims).map((clip) => clip.name), ['idle', 'fire', 'fire_last', 'reload', 'melee', 'lower', 'aim_fire'])
+  // A melee weapon plays no gun's clip, and one with no sights no aimed clip.
+  assert.deepEqual(clipsOf({ clipSize: '0', aimDownSight: '1' }, anims).map((clip) => clip.name), ['idle', 'melee', 'lower'])
+  assert.deepEqual(clipsOf({ ...gun, aimDownSight: '0' }, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower'])
+})
+
+test('an item file takes metres, a range and a penetration, and says what it drops', () => {
+  const locations = ['Head', 'Neck', 'TorsoUpper', 'TorsoLower', 'RightArmUpper', 'RightArmLower', 'RightHand', 'RightLegUpper', 'RightLegLower', 'RightFoot']
+  const file = {
+    ...Object.fromEntries(locations.flatMap((location) => [[`loc${location}`, '1'], [`loc${location.replace('Right', 'Left')}`, '1']])),
+    displayName: 'Gun', clipSize: '10', startAmmo: '40', damage: '50', minDamage: '20', maxDamageRange: '1000', minDamageRange: '2000',
+    fireTime: '0.1', reloadTime: '2', reloadEmptyTime: '2.5', reloadAddTime: '1.5', rifleBullet: '1', dropTime: '0.4', raiseTime: '0.5',
+    swayMaxAngle: '4', swayHorizScale: '0.5', swayVertScale: '0.25', hipIdleAmount: '30', locHead: '3', locLeftHand: '0.5', unknownKey: '7',
+  }
+  const { item, warnings } = itemOf(file, { model: 'weapons/gun', sounds: {}, ownSounds: {}, soundRange: null })
+  assert.deepEqual(item.falloff, { from: 25.4, to: 50.8, damage: 20 })
+  assert.equal(item.range, 208.077)
+  assert.equal(item.penetration_depth, 0.4)
+  assert.deepEqual([item.reload_seconds, item.reload_empty_seconds, item.rounds_in_seconds], [2, 2.5, 1.5])
+  assert.deepEqual(item.location_damage_scales, { head: 3 })
+  assert.deepEqual([item.sway.max_turn_speed, item.sway.up, item.sway.side], [240, 0.0508, 0.0254])
+  assert.equal(item.wander.amount, 0.3)
+  assert.equal(item.sprint_raise_seconds, 0.5)
+  assert.ok(warnings.some((warning) => warning.includes('locLeftHand 0.5 differ')))
+  assert.ok(warnings.some((warning) => warning.includes('unknownKey 7')))
+})
+
+test('a sound alias of three files makes three sounds, and its module keeps the aliases written before', (context) => {
+  const repo = scratch(context)
+  const wav = (path) => {
+    writeWav(join(repo, 'source', path), 22050, [0, 0.5, -0.5, 0.25], 1)
+    return readFileSync(join(repo, 'source', path))
+  }
+  const files = new Map(['a.wav', 'b.wav', 'c.wav'].map((path) => [`sound/${path}`, wav(path)]))
+  const search = { read: (name) => files.get(name) ?? null }
+  const entry = (file) => ({ file: `sound/${file}`, volMin: 0.6, volMax: 0.8, pitchMin: 0.9, pitchMax: 1.1, delayMs: 50, distMax: 2000 })
+  const aliases = new Map([['weap_gun_fire', ['a.wav', 'b.wav', 'c.wav'].map(entry)], ['weap_gun_reload', [entry('a.wav')]]])
+  const content = join(repo, 'content')
+  const fire = convertSound('Weap_Gun_Fire', aliases, search, content)
+  assert.deepEqual(fire.files.map((file) => file.slice(content.length + 1)), ['sounds/weap_gun_fire.wav', 'sounds/weap_gun_fire_2.wav', 'sounds/weap_gun_fire_3.wav'])
+  assert.deepEqual([fire.path, fire.delaySeconds, fire.distanceMax], ['sounds/weap_gun_fire', 0.05, 2000])
+  const mod = join(repo, 'nl-infected')
+  writeAliasModule(mod, [fire.line])
+  writeAliasModule(mod, [convertSound('weap_gun_reload', aliases, search, content).line])
+  const module = readFileSync(join(mod, 'sounds/aliases.shared.luau'), 'utf8')
+  assert.match(module, /\tweap_gun_fire = \{\n\t\tsounds = \{ "sounds\/weap_gun_fire", "sounds\/weap_gun_fire_2", "sounds\/weap_gun_fire_3" \},\n\t\tvolume = \{ 0.6, 0.8 \},\n\t\tpitch = \{ 0.9, 1.1 \},\n\t\},/)
+  assert.match(module, /\tweap_gun_reload = \{/)
+  assert.deepEqual(convertSound('weap_none', aliases, search, content), { why: 'no sound alias weap_none' })
+})

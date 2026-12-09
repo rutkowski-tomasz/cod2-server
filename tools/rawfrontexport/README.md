@@ -1,15 +1,46 @@
 # rawfrontexport
 
-Converts CoD2 assets into Raw Front's, for NL Infected (Raw Front's IN-89). This first part converts maps.
+Converts CoD2 assets into Raw Front's, for NL Infected (Raw Front's IN-89): maps, models, characters, weapons, sounds and images.
 
 ```bash
+node tools/rawfrontexport/rawfrontexport.js all ~/Dev/nl-infected/convert.jsonc --tools rawfront-tools
 node tools/rawfrontexport/rawfrontexport.js map mp_box --out ~/Dev/nl-infected
+node tools/rawfrontexport/rawfrontexport.js model crate01 --out ~/Dev/nl-infected
+node tools/rawfrontexport/rawfrontexport.js character american_normandy --out ~/Dev/nl-infected
+node tools/rawfrontexport/rawfrontexport.js weapon mp40_mp --out ~/Dev/nl-infected --tools rawfront-tools
+node tools/rawfrontexport/rawfrontexport.js sound weap_mp40_fire --out ~/Dev/nl-infected
+node tools/rawfrontexport/rawfrontexport.js image nl_img_mp40 --out ~/Dev/nl-infected
 cd ~/Dev/nl-infected && rawfront-tools import content --out nl-infected
 rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 2.235,1.727,-15.646 --yaw 0 --pitch 0
+rawfront-tools screenshot nl-infected/weapons/mp40/mp40.item.luau --person first --act reload --frames 6
 node --test tools/rawfrontexport/*.test.js
 ```
 
-`<map>` is an `~/Dev/nl-cod2-library/src/iwds` name, a map's `.iwd`, or a stock name like `mp_harbor`. Assets come from the map's iwd, then from the same sources as the other tools. The fog comes from the map's script, in the iwd or in `~/Dev/nl-cod2-library/src/scripts`. No dependencies beyond Node. It is built for Raw Front 0.17: run `rawfront-tools` in a folder whose `.rawfront-build` holds `0.17`.
+`--out` is the mod's repo: sources go into its `content/`, the files the mod reads as they are into its `nl-infected/`. `all` writes into the folder of its `convert.jsonc`. `--tools` is Raw Front's published `rawfront-tools`, which `weapon` runs for its `convert`, in the repo, so its `.rawfront-build` picks the build.
+
+`<map>` is an `~/Dev/nl-cod2-library/src/iwds` name, a map's `.iwd`, or a stock name like `mp_harbor`. Assets come from the map's iwd, then from the same sources as the other tools: stock CoD2 in `~/Dev/cod2-binaries`, then nL's `~/Dev/nl-cod2-zom-iwds/iwds`. The fog comes from the map's script, in the iwd or in `~/Dev/nl-cod2-library/src/scripts`. A skin is one of nL's `skins_config.gsc`. No dependencies beyond Node. It is built for Raw Front 0.17: run `rawfront-tools` in a folder whose `.rawfront-build` holds `0.17`.
+
+The test converts mp_box and mp40_mp, the second through `/usr/local/bin/rawfront-tools` (`RAWFRONT_TOOLS` names another), skipped without it.
+
+## convert.jsonc
+
+What `all` converts, and each asset's own settings:
+
+```jsonc
+{
+  // The cod2-server commit the repo's convert.ts runs this converter from; the converter does not read it.
+  "converter": "<commit>",
+  "maps": ["mp_box"],
+  "models": ["crate01"],
+  // Each weapon's settings: "turn", degrees about x, y, z, for a viewmodel whose barrel is not along CoD2's +X.
+  "weapons": { "mp40_mp": {}, "beretta_mp": {}, "hbat_mp": { "turn": [0, 0, 0] } },
+  "characters": ["american_normandy", "iwx_xenonnazi"],
+  "sounds": ["melee_swing_small"],
+  "images": ["nl_img_mp40"]
+}
+```
+
+Each list may be an object of settings by name instead. `all` also writes the repo's `ASSETS.md`: each asset, the iwds and folders its sources came from, and the files it wrote. A source from CoD2's own `iw_*.iwd` is marked **Activision's**, to be replaced before release.
 
 ## What it writes
 
@@ -23,10 +54,18 @@ node --test tools/rawfrontexport/*.test.js
 | `content/skies/<map>.hdr`, `nl-infected/skies/<map>.jsonc` | the map's sky and its own file |
 | `content/maps/<map>/skies/<map>.hdr`, `nl-infected/maps/<map>/skies/<map>.jsonc` | the same sky again, for Raw Front 0.17's tools (see below) |
 | `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["zom"]`, `sky: { image: "skies/<map>" }`, fog |
+| `content/characters/<body>/<body>.gltf`, `<body>.skeleton.jsonc` | each body of a skin: skinned at its bind pose, every bone a joint, the skeleton naming CoD2's joints, so it plays Raw Front's movement |
+| `content/characters/heads/<head>.gltf`, `content/characters/hats/<hat>.gltf` | each head and hat of a skin, a prop placed from the body's `j_head`, for a mod to `attach` to the `head` joint |
+| `content/characters/<hands>/<hands>.gltf`, `<hands>.skeleton.jsonc` | a skin's first-person hands, `is_arms_only`, for `set_arms_model` |
+| `content/weapons/<weapon>/` | what `rawfront-tools convert` makes of the weapon: its `.glb` without hands, each clip an `.animation.jsonc`, its grasps; `<weapon>` is the file's name without `_mp` |
+| `nl-infected/weapons/<weapon>/<weapon>.item.luau` | its item file |
+| `content/sounds/<alias>.wav`, `<alias>_2.wav`… | each sound alias's files, one channel of 16 bits, baked at the middle of its volume range |
+| `nl-infected/sounds/aliases.shared.luau` | each alias converted: its sounds, volume and pitch ranges, for a mod's scripted plays; kept between runs |
+| `content/images/<material>.png` | an image, and a weapon's `hudIcon` and `killIcon`, for the mod's HUD; Raw Front 0.17's items have no icon |
 
-`gltf.js` writes glTF 2.0 with one `.bin` beside it, and nothing for a glTF that would hold no node; a map or model that draws nothing places no prop. Skins and animations go in the same way: one more list each, their accessors from `accessor`.
+`gltf.js` writes glTF 2.0 with one `.bin` beside it, and nothing for a glTF that would hold no node; a map or model that draws nothing places no prop.
 
-The code: `map.js` converts a map, one function a kind of entity; `collision.js` makes its shapes and clip meshes, `layers.js` finds its blend layers, `floor.js` drops spawns, `triggers.js` its triggers, `source.js` writes the source, `sky.js` the sky, `materials.js` CoD2 materials as glTF's, `model.js` an xmodel as a prop, `axes.js` CoD2's axes as Raw Front's.
+The code: `rawfrontexport.js` runs the commands; `map.js` converts a map, one function a kind of entity; `collision.js` makes its shapes and clip meshes, `layers.js` finds its blend layers, `floor.js` drops spawns, `triggers.js` its triggers, `source.js` writes the source, `sky.js` the sky, `materials.js` CoD2 materials as glTF's, `model.js` an xmodel as a prop, `axes.js` CoD2's axes as Raw Front's; `skinned.js` writes a rig as a skinned glTF with animations, `character.js` a skin, `arms.js` the skeleton files, `weapon.js` a weapon, `item.js` its item file, `luau.js` Luau tables, `sound.js` sounds and their module, `image.js` images, `sources.js` ASSETS.md.
 
 ## How CoD2 maps into Raw Front
 
@@ -41,6 +80,13 @@ The code: `map.js` converts a map, one function a kind of entity; `collision.js`
 - **Sky:** CoD2's skybox faces made one HDR photo, latitude by longitude, or mapview's flat sky colour for a map without a sky material. A small sun 2000 times the sky's mean light is painted in toward `worldspawn`'s `sundirection` (mapview's [−50, 40, 0] without), so the import finds it there. Its own file sets `sun_light` to `suncolor` × `sunlight` × 2.1 / 1.2, so mapview's default sun is Raw Front's default sun, and `time_of_day` to `day`, or `night` with `brightness` 0.25 for CoD2's night skies (`sky_black`, `creep_nightsky`, `sky_spooky_lf`, `sky_space`).
 - **Fog:** exp fog's `half_distance` is ln 2 / density, cull fog's (near + far) / 2, in metres.
 
+- **Characters:** a body's bones are its joints, bound where the model file puts them, a standing pose facing +Z; its `.skeleton.jsonc` names CoD2's `pelvis`, `j_spine2`…`j_ball_ri` as Raw Front's `hips`…`toes_r`. A head or hat is placed from the first body's `j_head`, not turned, for `attach(player, { bone = "head" })`.
+- **First-person hands:** CoD2's viewmodel hands rest with every elbow on its wrist, so they are bound as they hold the MP40's idle (`viewmodel_mp40_idle`); their fingers' joints `_0` to `_2` are Raw Front's `_1` to `_3`, the tips `_3` no joint of Raw Front's.
+- **A weapon's model:** its hands and gun in one glTF, the gun on the hands' `tag_weapon`, bound at the first frame of its idle. A gun part (`j_bolt`, `j_clip`) is a mesh hanging from its joint, not skinned (see Raw Front 0.17's convert, below). Markers: `muzzle` at `tag_flash`, `ejection` at `tag_brass`, and `sight` where the eye is at the end of `adsUpAnim`. It goes through `rawfront-tools convert <name>.gltf --weapon j_gun --turn 0,0,0`: CoD2's viewmodels have their barrel along +X, Raw Front's +Z in its axes, so they need no turn unless `convert.jsonc` gives one.
+- **A weapon's clips:** each played as modelview plays it, an action holding the idle's pose on the bones it does not move. `idleAnim`, `emptyIdleAnim`, `fireAnim`, `lastShotAnim`, `rechamberAnim`, `reloadAnim`, `reloadEmptyAnim`, `reloadStartAnim`, `reloadEndAnim`, `meleeAnim`, `holdFireAnim`, `raiseAnim`, `dropAnim`, `adsFireAnim`, `adsLastShotAnim` and `adsRechamberAnim` are `idle`, `idle_empty`, `fire`, `fire_last`, `rechamber`, `reload`, `reload_empty`, `reload_start`, `reload_end`, `melee`, `hold`, `raise`, `lower`, `aim_fire`, `aim_fire_last` and `aim_rechamber`. Reloads, `hold`, `raise` and `lower` last their times in the weapon file, as CoD2 stretches them; the rest play at their own speed. One whose xanim is its fallback's (`lastShotAnim` the same as `fireAnim`) is left out, as Raw Front plays the fallback. A melee weapon (`clipSize` 0) has no gun's clips, one without `aimDownSight` no aimed ones; aimed clips are moved so they start where the idle holds the gun.
+- **An item file** by IN-106's weapon key table: inches to metres, a range of 8192 inches (CoD2's bullet trace), `penetration_depth` 0.4 for a `rifleBullet`, 0.8 for `armorPiercing`, else 0.2; a hit location's scale is the right side's; `sprint_raise_seconds` is `raiseTime`, as CoD2 has no sprint. A melee weapon is `magazine_round_count` 0 with `meleeDamage`. Every key it does not read is warned of.
+- **A weapon's sounds:** others hear `<key>`, the holder `<key>Player`, each at its alias's delay; a view animation's notetracks play `noteTrackSoundA`…`D` in `own_sounds`, as CoD2 plays them in the view alone. `sound_range` is the fire alias's `dist_max`, at most 1000 m.
+
 ## Raw Front 0.17's sky lookup
 
 The import checks a map's `sky.image` against the skies built at the mod's root, so the sky must be `skies/<map>`. But 0.17's tools look for the sky only in the map's folder and in stock when they draw the map: the import's pictures from above and `rawfront-tools screenshot`. So the sky is built twice, the second copy at `maps/<map>/skies/<map>`, where the map's folder holds `skies/<map>.sky`. The game finds the map's copy first. A copy in the map's folder alone fails the check; one in the mod's `skies/` alone fails the pictures from above.
@@ -51,3 +97,11 @@ The import checks a map's `sky.image` against the skies built at the mod's root,
 - **Patch surfaces.** Patch triangles carry no material, so bullets hit them as the surface default.
 - **Vertex-faded blend layers and decals**, which are not drawn. Raw Front 0.17 reads a glTF's vertex colours only as the weights of a layered material's layers, never as alpha. Layered materials could draw CoD2's faded layers, by finding each layer's triangles in the surface under it; of the 82 maps of nl-cod2-library only mp_throne's `v_woodfloor01dec` fades.
 - **Weapons on the floor** (`weapon_*`) and other entities the game spawns from script.
+- **Bringing the sights up and down.** `adsUpAnim` and `adsDownAnim` are left out: Raw Front holds a weapon at the hip where it holds every weapon, not where CoD2's viewmodel does, so an animation from CoD2's hip would not end at Raw Front's eye. Raw Front moves the weapon to the eye and back itself.
+- **CoD2's first-person arms in screenshots of an item.** `rawfront-tools screenshot <item> --person first` shows Raw Front's mannequin arms; a player sees the skin's hands once the mod gives them with `set_arms_model`.
+- **Weapon keys Raw Front has no place for**: AI ranges, the weapon's place on screen by stance (`standMove*`, `duckedOfs*`, `prone*`), aim assist, reticles and rumble, among others, each warned of.
+- **The quick and alternative clips** (`quick*`, `alt*`).
+
+## Raw Front 0.17's convert
+
+`rawfront-tools convert` misplaces the vertices of a weapon mesh skinned to a joint below the weapon's joint: the MP40's magazine and bolt came out at its muzzle and above it. A part's mesh hanging from its joint, unskinned, comes out right, so the converter writes the parts so. A surface weighed on several of a gun's bones is still skinned, and would come out wrong.
