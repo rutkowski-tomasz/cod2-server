@@ -1,0 +1,17 @@
+# before: node tools/mapview/mapview.js render <map> ... --ents off --labels off --fov 96.4 (Raw Front's 64.4° vertical at 16:9)
+# after:  rawfront-tools screenshot nl-infected/maps/<map>/<map>.map ... --no-band, run in a repo whose .rawfront-build is 0.17
+
+mp_box_spawn_before: node tools/mapview/mapview.js render mp_box --pos 88,616,68 --angles 0,270,0 --ents off --labels off --fov 96.4
+mp_box_spawn_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 2.235,1.727,-15.646 --yaw 360 --pitch 0 --no-band
+mp_box_overview_before: node tools/mapview/mapview.js render mp_box --pos -640,-520,560 --angles 30,40,0 --ents off --labels off --fov 96.4
+mp_box_overview_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos -16.256,14.224,13.208 --yaw 130 --pitch -30 --no-band
+mp_cake_spawn_before: node tools/mapview/mapview.js render mp_cake --pos -24,0,140 --angles 0,180,0 --ents off --labels off --fov 96.4
+mp_cake_spawn_after:  rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos -0.610,3.556,0.000 --yaw 270 --pitch 0 --no-band
+mp_cake_overview_before: node tools/mapview/mapview.js render mp_cake --pos 0,0,408 --angles 35,270,0 --ents off --labels off --fov 96.4
+mp_cake_overview_after:  rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos 0.000,10.363,0.000 --yaw 360 --pitch -35 --no-band
+mp_skyscraper_spawn_before: node tools/mapview/mapview.js render mp_skyscraper --pos -480,-480,76 --angles 0,0,0 --ents off --labels off --fov 96.4
+mp_skyscraper_spawn_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos -12.192,1.930,12.192 --yaw 90 --pitch 0 --no-band
+mp_skyscraper_overview_before: node tools/mapview/mapview.js render mp_skyscraper --pos 1150,-1150,1100 --angles 25,135,0 --ents off --labels off --fov 96.4
+mp_skyscraper_overview_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos 29.210,27.940,29.210 --yaw 225 --pitch -25 --no-band
+mp_skyscraper_street_before: node tools/mapview/mapview.js render mp_skyscraper --pos 1250,-140,90 --angles 5,0,0 --ents off --labels off --fov 96.4
+mp_skyscraper_street_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos 31.750,2.286,3.556 --yaw 90 --pitch -5 --no-band
