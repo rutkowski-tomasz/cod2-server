@@ -1,6 +1,6 @@
 // A compiled CoD2 map as Raw Front's map files: its source of collision shapes, markers, lamps, triggers and placed
-// props; its drawn surfaces as props of its own; its misc_models as library props; and its own file.
-import { writeFileSync, mkdirSync } from 'node:fs'
+// props; its drawn surfaces as props of its own; its misc_models as library props; its sky and its own file.
+import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { readBsp } from '../shared/bsp.js'
 import { planePolygons } from '../shared/planes.js'
@@ -11,6 +11,7 @@ import { readFog } from '../mapview/bundle.js'
 import { anglesToForward, parseVec } from '../mapview/math.js'
 import { Gltf } from './gltf.js'
 import { materials } from './images.js'
+import { writeSky } from './sky.js'
 import { writeStaticModel, propName } from './model.js'
 import { mapPoint, mapDirection, yawOf, modelAngles, round, METRES_PER_INCH } from './axes.js'
 
@@ -34,18 +35,9 @@ const CANDELA_PER_SQUARE_METRE = 18
 // The sun's light a CoD2 sunlight of 1 is, so mapview's default sunlight of 1.2 is Raw Front's default sun of 2.1.
 const SUN_LIGHT_SCALE = 2.1 / 1.2
 const DEFAULT_SUN = { direction: [-50, 40, 0], light: 1.2, color: [1, 1, 1] }
-// CoD2's night skies; every other sky is a day's.
+// CoD2's night skies, dimmed; every other sky is a day's.
 const NIGHT_SKIES = /^(sky_black|creep_nightsky|sky_spooky_lf|sky_space)$/
-// Raw Front 0.17's stock skies a map takes, each with its sun's height in degrees and where it is across the photo,
-// 0 to 1 from the left (`rawfront-tools skies`): a day map the one whose sun is nearest CoD2's in height.
-const DAY_SKIES = [
-  { image: 'skies/morning_clear', up: 18, across: 0.6 },
-  { image: 'skies/afternoon_clear', up: 29, across: 0.601 },
-  { image: 'skies/midday_clear', up: 43, across: 0.6 },
-  { image: 'skies/midday_hazy', up: 59, across: 0.6 },
-  { image: 'skies/noon_cloudy', up: 75, across: 0.6 },
-]
-const NIGHT_SKY = { image: 'skies/night_moonlit', up: 17, across: 0.599 }
+const NIGHT_BRIGHTNESS = 0.25
 const TRIGGERS = { trigger_use: 'use', trigger_use_touch: 'use', trigger_damage: 'damage', trigger_lookat: 'look' }
 // A trigger's game keys, which a CoD2 key of the same name is kept beside as cod2_<key>.
 const TRIGGER_KEYS = ['name', 'trigger', 'detect', 'activation_seconds', 'is_look_required', 'causes', 'items', 'is_heard_by_client', 'exists', 'label', 'shapes', 'keys']
@@ -148,7 +140,7 @@ export function convertMap(name, search, repo, { scriptDir } = {}) {
   writeSource(source, objects)
   files.push(source)
 
-  const own = ownFile(name, bsp, entities[0].keys, search, scriptDir, content, files)
+  const own = ownFile(name, bsp, entities[0].keys, search, scriptDir, content, mod, files)
   const ownPath = join(mod, 'maps', name, `${name}.jsonc`)
   mkdirSync(join(mod, 'maps', name), { recursive: true })
   writeFileSync(ownPath, `${JSON.stringify(own, null, 2)}\n`)
@@ -156,8 +148,8 @@ export function convertMap(name, search, repo, { scriptDir } = {}) {
   return { files, warnings, counts: count(objects) }
 }
 
-// The map's own file, writing its loading screen on the way.
-function ownFile(name, bsp, worldspawn, search, scriptDir, content, files) {
+// The map's own file, writing its sky and loading screen on the way.
+function ownFile(name, bsp, worldspawn, search, scriptDir, content, mod, files) {
   const arena = search.read(`mp/${name}.arena`)?.toString('latin1') ?? ''
   const title = (/longname\s+"([^"]*)"/.exec(arena)?.[1] ?? name).replace(/\^\d/g, '').slice(0, 32)
   const own = { title, gametypes: ['zom'] }
@@ -174,16 +166,30 @@ function ownFile(name, bsp, worldspawn, search, scriptDir, content, files) {
     const buf = search.read(`materials/${m}`)
     return buf && parseMaterial(buf).techset === 'sky'
   })
+  const cube = skyMaterial && decodeIwi(search.read(`images/${parseMaterial(search.read(`materials/${skyMaterial}`)).image}.iwi`))
+  const faces = cube?.faces?.map((rgba) => ({ width: cube.width, height: cube.height, rgba }))
   const sunAngles = worldspawn.sundirection ? parseVec(worldspawn.sundirection) : DEFAULT_SUN.direction
   const sun = mapDirection(anglesToForward(sunAngles))
-  const up = Math.atan2(sun[1], Math.hypot(sun[0], sun[2])) * 180 / Math.PI
-  const sky = NIGHT_SKIES.test(skyMaterial ?? '') ? NIGHT_SKY : DAY_SKIES.reduce((best, s) => (Math.abs(s.up - up) < Math.abs(best.up - up) ? s : best))
-  // The sky turned by `yaw` puts its sun at (its turn - yaw), so the yaw is its turn less CoD2's sun's.
-  const turn = Math.atan2(-sun[0], sun[2])
-  const yaw = (sky.across - 0.5) * 2 * Math.PI - turn
+  const length = Math.hypot(...sun)
   const light = worldspawn.sunlight ? +worldspawn.sunlight : DEFAULT_SUN.light
   const color = worldspawn.suncolor ? parseVec(worldspawn.suncolor) : DEFAULT_SUN.color
-  own.sky = { image: sky.image, yaw: round(Math.atan2(Math.sin(yaw), Math.cos(yaw)), 1000), sun_light: color.map((c) => round(c * light * SUN_LIGHT_SCALE, 1000)) }
+  const night = NIGHT_SKIES.test(skyMaterial ?? '')
+  const skyFile = { time_of_day: night ? 'night' : 'day', sun_light: color.map((c) => round(c * light * SUN_LIGHT_SCALE, 1000)) }
+  if (night) skyFile.brightness = NIGHT_BRIGHTNESS
+  // The sky is built twice: in the mod's skies/, where the import's check of the map's file looks for it, and in the
+  // map's own skies/, where Raw Front 0.17's tools look for it when they draw the map, through the map's folder and
+  // stock alone. The game finds the map's copy first.
+  const hdr = join(content, 'skies', `${name}.hdr`)
+  const mapCopy = join(content, 'maps', name, 'skies', `${name}.hdr`)
+  files.push(...writeSky(hdr, faces, sun.map((c) => c / length)), mapCopy)
+  mkdirSync(dirname(mapCopy), { recursive: true })
+  copyFileSync(hdr, mapCopy)
+  for (const built of [join(mod, 'skies'), join(mod, 'maps', name, 'skies')]) {
+    mkdirSync(built, { recursive: true })
+    writeFileSync(join(built, `${name}.jsonc`), `${JSON.stringify(skyFile, null, 2)}\n`)
+    files.push(join(built, `${name}.jsonc`))
+  }
+  own.sky = { image: `skies/${name}` }
   const fog = readFog(name, search, scriptDir)
   if (fog) {
     const halfDistance = fog.kind === 'exp' ? Math.LN2 / fog.density * METRES_PER_INCH : (fog.near + fog.far) / 2 * METRES_PER_INCH

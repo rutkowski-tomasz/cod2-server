@@ -55,8 +55,13 @@ test('mp_box converts into a map source, its drawn props and its own file', { sk
   const own = JSON.parse(readFileSync(join(repo, 'nl-infected/maps/mp_box/mp_box.jsonc'), 'utf8'))
   assert.equal(own.title, 'Box')
   assert.deepEqual(own.gametypes, ['zom'])
-  assert.equal(own.sky.image, 'skies/midday_clear')
-  assert.deepEqual(own.sky.sun_light, [2.1, 2.1, 2.1])
+  assert.deepEqual(own.sky, { image: 'skies/mp_box' })
+  const sky = { time_of_day: 'day', sun_light: [2.1, 2.1, 2.1] }
+  assert.deepEqual(JSON.parse(readFileSync(join(repo, 'nl-infected/skies/mp_box.jsonc'), 'utf8')), sky)
+  assert.deepEqual(JSON.parse(readFileSync(join(repo, 'nl-infected/maps/mp_box/skies/mp_box.jsonc'), 'utf8')), sky)
+  const hdr = readFileSync(join(repo, 'content/skies/mp_box.hdr'))
+  assert.ok(hdr.subarray(0, 10).toString('latin1') === '#?RADIANCE')
+  assert.ok(hdr.equals(readFileSync(join(repo, 'content/maps/mp_box/skies/mp_box.hdr'))))
 })
 
 test('a model turned by CoD2 angles keeps its turn in Raw Front', () => {

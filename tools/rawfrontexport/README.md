@@ -20,7 +20,9 @@ node --test tools/rawfrontexport/*.test.js
 | `content/maps/<map>/props/geometry/<part>.gltf` | each brush model (`script_brushmodel`, doors) as a part of its own, with clip meshes from its brushes |
 | `content/maps/<map>/<map>_load.png` | the loading screen, `loadscreen_<map>`, when the map has one |
 | `content/props/cod2/<xmodel>/<xmodel>.gltf` | each `misc_model`'s xmodel, its first LOD in its bind pose, each mesh `solid: false` |
-| `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["zom"]`, sky, fog |
+| `content/skies/<map>.hdr`, `nl-infected/skies/<map>.jsonc` | the map's sky and its own file |
+| `content/maps/<map>/skies/<map>.hdr`, `nl-infected/maps/<map>/skies/<map>.jsonc` | the same sky again, for Raw Front 0.17's tools (see below) |
+| `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["zom"]`, `sky: { image: "skies/<map>" }`, fog |
 
 `gltf.js` writes glTF 2.0 with one `.bin` beside it. Skins and animations go in the same way: one more list each, their accessors from `accessor`.
 
@@ -34,12 +36,15 @@ node --test tools/rawfrontexport/*.test.js
 - **Props and parts:** a `misc_model` is a placed prop of its xmodel, scaled by `modelscale`; a `script_model` is a prop part named by its `targetname`; any other brush model is a part of its own prop, named by its `targetname` (`part_<entity>` without).
 - **Triggers:** `trigger_use` and `trigger_use_touch` are `use`, `trigger_damage` `damage`, `trigger_lookat` `look`, the rest `touch`; their shapes their brushes (their bounds when compiled with none), `trigger_radius` a 16-sided cylinder. Their keys are the trigger's own, `targetname` among them, numbers as numbers, a key Raw Front's trigger takes as `cod2_<key>`.
 - **Names:** a CoD2 name used more than once is `<name>_<n>`, from 0, as Raw Front's own numbering, `<name><n>`, clashes with CoD2's names: mp_cake's teleports `tp` and their targets `tp1` and `tp2`. Spawns keep Raw Front's numbering.
-- **Sky:** a stock sky, its sun nearest CoD2's `sundirection` in height (`skies/night_moonlit` for CoD2's night skies), turned so its sun is where CoD2's is, its `sun_light` CoD2's `suncolor` × `sunlight` × 2.1 / 1.2, so mapview's default sun is Raw Front's. Without `sundirection` it takes mapview's: [−50, 40, 0], `sunlight` 1.2.
+- **Sky:** CoD2's skybox faces made one HDR photo, latitude by longitude, or mapview's flat sky colour for a map without a sky material. A small sun 2000 times the sky's mean light is painted in toward `worldspawn`'s `sundirection` (mapview's [−50, 40, 0] without), so the import finds it there. Its own file sets `sun_light` to `suncolor` × `sunlight` × 2.1 / 1.2, so mapview's default sun is Raw Front's default sun, and `time_of_day` to `day`, or `night` with `brightness` 0.25 for CoD2's night skies (`sky_black`, `creep_nightsky`, `sky_spooky_lf`, `sky_space`).
 - **Fog:** exp fog's `half_distance` is ln 2 / density, cull fog's (near + far) / 2, in metres.
+
+## Raw Front 0.17's sky lookup
+
+The import checks a map's `sky.image` against the skies built at the mod's root, so the sky must be `skies/<map>`. But 0.17's tools look for the sky only in the map's folder and in stock when they draw the map: the import's pictures from above and `rawfront-tools screenshot`. So the sky is built twice, the second copy at `maps/<map>/skies/<map>`, where the map's folder holds `skies/<map>.sky`. The game finds the map's copy first. A copy in the map's folder alone fails the check; one in the mod's `skies/` alone fails the pictures from above.
 
 ## What is lost
 
-- **The map's own sky.** Raw Front 0.17's import draws a map's pictures from above, and `rawfront-tools screenshot` draws a map, with its sky found in the map's folder or stock only, never in the mod's `skies/`. A map naming its mod's sky fails the import there, so the map takes a stock sky instead.
 - **Ladders and ledges on parts.** A prop's faces cannot be `tools/ladder` or `tools/no_mantle`, so a part's clips are plain: anything on a moving brush model is mantled over and no ladder there is climbed.
 - **Patch surfaces.** Patch triangles carry no material, so bullets hit them as the surface default.
 - **Vertex-blended layers and decals**, which are not drawn.
