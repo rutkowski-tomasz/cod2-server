@@ -8,6 +8,7 @@ import { join, dirname } from 'node:path'
 import { assetName } from './names.js'
 import { luau } from './luau.js'
 import { toThousandth } from './numbers.js'
+import { recording } from './sources.js'
 
 const MODULE_HEAD = `-- Written by cod2-server's rawfrontexport: each CoD2 sound alias converted, its sounds, which one plays picked at
 -- random, and the ranges CoD2 picks its volume and pitch from. Each sound is baked at the middle of its volume range.
@@ -36,6 +37,19 @@ export function convertSound(alias, aliases, search, content) {
   const [first] = entries
   const entry = { name, sounds, volume: [toThousandth(first.volMin), toThousandth(first.volMax)], pitch: [toThousandth(first.pitchMin), toThousandth(first.pitchMax)] }
   return { path: sounds[0], delaySeconds: first.delayMs / 1000, distanceMax: first.distMax, files, entry }
+}
+
+// convertSound's of `alias`, converted once a run: `sounds` keeps each alias converted, by name, with the sources it
+// was read from, `sources`, which `search` notes again (sources.js' recording) each time it is asked for, so
+// an asset reusing a sound another converted names its sources too.
+export function convertSoundOnce(alias, aliases, search, content, sounds) {
+  if (!sounds.has(alias)) {
+    const read = recording(search)
+    sounds.set(alias, { ...convertSound(alias, aliases, read, content), sources: read.sources })
+  }
+  const converted = sounds.get(alias)
+  for (const source of converted.sources) search.note?.(source)
+  return converted
 }
 
 // Adds `entries` (convertSound's) to `<content>/sounds/aliases.json`, keeping the aliases it held before, and writes

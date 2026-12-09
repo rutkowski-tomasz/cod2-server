@@ -11,7 +11,7 @@ import { convertMap } from './map.js'
 import { writeStaticModel, propName } from './model.js'
 import { readSkins, convertCharacter } from './character.js'
 import { convertWeapon } from './weapon.js'
-import { convertSound, writeAliasModule } from './sound.js'
+import { convertSoundOnce, writeAliasModule } from './sound.js'
 import { convertImage } from './image.js'
 import { recording, writeAssetsFile } from './sources.js'
 
@@ -41,6 +41,10 @@ const needsTools = command === 'weapon' || command === 'all'
 if (values.help || !commands[command] || !target || (command !== 'all' && !values.out) || (needsTools && !values.tools)) {
   console.error(USAGE)
   process.exit(values.help ? 0 : 1)
+}
+if (command !== 'weapon' && values.turn) {
+  console.error(`--turn is the weapon command's; ${command === 'all' ? 'give a weapon its "turn" in convert.jsonc' : `${command} takes none`}`)
+  process.exit(1)
 }
 const repo = resolve(command === 'all' ? dirname(target) : values.out)
 const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected'), scriptDir: LIBRARY_SCRIPTS }
@@ -85,8 +89,7 @@ function convertWeaponCommand(target, search, { tools, turn, sounds }) {
 }
 
 function convertAlias(target, search, { sounds }) {
-  if (!sounds.has(target)) sounds.set(target, convertSound(target, readSoundAliases(search), search, paths.content))
-  const converted = sounds.get(target)
+  const converted = convertSoundOnce(target, readSoundAliases(search), search, paths.content, sounds)
   if (converted.why) return { name: target, files: [], warnings: [converted.why] }
   return { name: target, files: [...converted.files, writeAliasModule(paths, [converted.entry])], warnings: [] }
 }

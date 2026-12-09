@@ -25,10 +25,12 @@ const LOCATIONS = {
 export const isMelee = (file) => +file.clipSize === 0
 // One that aims down its sights.
 export const aims = (file) => !isMelee(file) && file.aimDownSight === '1'
-// Why the weapon file `file` makes no Raw Front weapon yet, or null: a grenade's and a rocket's flight are Section 2's,
-// and a turret (`weaponClass` turret, as nL's mg42_bipod_stand_mp) is placed in the map, not carried.
+// Why the weapon file `file` makes no Raw Front weapon yet, or null: only a bullet weapon (a file without a weaponType
+// fires bullets, as CoD2 reads it) or a melee one converts, as a grenade's and a rocket's flight are Section 2's; and a
+// turret (`weaponClass` turret, as nL's mg42_bipod_stand_mp) is placed in the map, not carried.
 export function whyLeftOut(file) {
-  if (file.weaponType !== 'bullet') return `weaponType ${file.weaponType}: throwables and projectiles do not convert yet`
+  const type = file.weaponType ?? 'bullet'
+  if (type.toLowerCase() !== 'bullet') return `weaponType ${type} does not convert yet`
   if (file.weaponClass === 'turret') return 'a turret does not convert'
   return null
 }
@@ -47,7 +49,7 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
   const warnings = []
   const item = { title: file.displayName, model }
   // Only a weapon whyLeftOut takes comes here, a bullet weapon or a melee one.
-  read.add('displayName').add('weaponType')
+  read.add('displayName').add('weaponType').add('weaponClass')
 
   const melee = { melee_damage: Math.max(1, number('meleeDamage')), melee_seconds: number('meleeTime'), melee_delay_seconds: number('meleeDelay') }
   if (isMelee(file)) {

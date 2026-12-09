@@ -1,6 +1,6 @@
 // A CoD2 weapon's sounds as its Raw Front item's `sounds` and `own_sounds`, each alias converted once (sound.js).
 import { readSoundAliases } from '../mapview/sound-aliases.js'
-import { convertSound } from './sound.js'
+import { convertSoundOnce } from './sound.js'
 import { isMelee } from './item.js'
 import { METRES_PER_INCH } from './axes.js'
 import { toMillimetre, toThousandth } from './numbers.js'
@@ -32,13 +32,11 @@ export function convertWeaponSounds(file, { clips, anims, lengths }, { search, c
   const aliases = readSoundAliases(search)
   const sound = (alias) => {
     if (!alias) return null
-    if (!sounds.has(alias)) {
-      const converted = convertSound(alias, aliases, search, content)
-      if (converted.why) warnings.push(converted.why)
-      else files.push(...converted.files)
-      sounds.set(alias, converted)
-    }
-    return sounds.get(alias).why ? null : sounds.get(alias)
+    const isNew = !sounds.has(alias)
+    const converted = convertSoundOnce(alias, aliases, search, content, sounds)
+    if (isNew && converted.why) warnings.push(converted.why)
+    if (isNew && !converted.why) files.push(...converted.files)
+    return converted.why ? null : converted
   }
   const entry = (converted) => [toThousandth(converted.delaySeconds), converted.path]
   const played = new Set(['fire', 'fire_last', 'rechamber', 'reload', 'reload_empty', 'reload_start', 'reload_end', ...clips.map((clip) => clip.name)])

@@ -25,6 +25,8 @@ export function recording(search) {
       }
     },
     list: (prefix) => search.list(prefix),
+    // Notes a source read before, by another recording.
+    note: (source) => read.add(source),
     sources: read,
   }
 }

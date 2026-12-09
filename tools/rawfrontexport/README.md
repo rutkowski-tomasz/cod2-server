@@ -32,7 +32,8 @@ What `all` converts, and each asset's own settings:
   "converter": "<commit>",
   "maps": ["mp_box"],
   "models": ["crate01"],
-  // Each weapon's settings: "turn", degrees about x, y, z, for a viewmodel whose barrel is not along CoD2's +X.
+  // Each weapon's settings: "turn", degrees about x, y, z, for a viewmodel whose barrel is not along CoD2's +X; `all`
+  // refuses --turn.
   "weapons": { "mp40_mp": {}, "beretta_mp": {}, "hbat_mp": { "turn": [0, 0, 0] } },
   "characters": ["american_normandy", "iwx_xenonnazi"],
   "sounds": ["melee_swing_small"],
@@ -97,7 +98,7 @@ The import checks a map's `sky.image` against the skies built at the mod's root,
 - **Patch surfaces.** Patch triangles carry no material, so bullets hit them as the surface default.
 - **Vertex-faded blend layers and decals**, which are not drawn. Raw Front 0.17 reads a glTF's vertex colours only as the weights of a layered material's layers, never as alpha. Layered materials could draw CoD2's faded layers, by finding each layer's triangles in the surface under it; of the 82 maps of nl-cod2-library only mp_throne's `v_woodfloor01dec` fades.
 - **Weapons on the floor** (`weapon_*`) and other entities the game spawns from script.
-- **Throwables and projectiles do not convert yet:** a weapon file whose `weaponType` is not `bullet` (nL's grenades, `rocket_mp`, `panzerschreck_mp`) writes nothing and is warned of. Section 2 brings them. A turret (`weaponClass` turret: the 30cal's and mg42's mounts) neither.
+- **Throwables and projectiles do not convert yet:** a weapon file whose `weaponType` is not `bullet` (nL's grenades, `rocket_mp`, `panzerschreck_mp`, stock's `binoculars_mp`) writes nothing and is warned of. Section 2 brings them. A turret (`weaponClass` turret: the 30cal's and mg42's mounts) neither. A weapon left out, so or by a failed convert, has what an earlier run wrote of it removed, `content/weapons/<weapon>/` and `nl-infected/weapons/<weapon>/`; a convert goes into a folder of its own first, swapped in once it succeeds.
 - **CoD2's hip hold.** Raw Front 0.17 holds every weapon by its right hand's grip at one place before the eye, and has no key to move it per weapon. CoD2's idle holds the MP40 about 8 cm lower, 7 cm further left and 14 cm further away, and the Beretta 12 cm further left. So at the hip the gun sits higher, closer and further right than in CoD2, the MP40's stock reaching out to the right edge. Aimed, it is where CoD2 has it.
 - **Bringing the sights up and down.** `adsUpAnim` and `adsDownAnim` are left out: Raw Front holds a weapon at the hip where it holds every weapon, not where CoD2's viewmodel does, so an animation from CoD2's hip would not end at Raw Front's eye. Raw Front moves the weapon to the eye and back itself.
 - **CoD2's first-person arms in screenshots of an item.** `rawfront-tools screenshot <item> --person first` shows Raw Front's mannequin arms; a player sees the skin's hands once the mod gives them with `set_arms_model`.

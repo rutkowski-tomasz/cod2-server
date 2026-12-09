@@ -2,13 +2,15 @@
 // clips, the item file's units and the sound aliases on made-up weapon files and aliases.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, existsSync, rmSync, writeFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
+import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
 import { convertWeapon, clipsOf } from './weapon.js'
 import { itemOf } from './item.js'
-import { convertSound, writeAliasModule, writeWav } from './sound.js'
+import { convertSound, convertSoundOnce, writeAliasModule, writeWav } from './sound.js'
+import { recording, writeAssetsFile } from './sources.js'
 
 const TOOLS = process.env.RAWFRONT_TOOLS ?? '/usr/local/bin/rawfront-tools'
 
@@ -45,14 +47,42 @@ test('clips take the names Raw Front plays, one of an xanim its fallback plays l
   assert.deepEqual(clipsOf({ ...gun, aimDownSight: '0' }, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower'])
 })
 
-test('a grenade or a rocket writes nothing and says why', (context) => {
+test('a grenade or a rocket writes nothing, says why and removes what an earlier run wrote of it', (context) => {
   const repo = scratch(context)
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
-  for (const weapon of ['grenade_mp', 'panzerschreck_mp']) {
+  for (const [weapon, name] of [['grenade_mp', 'grenade'], ['panzerschreck_mp', 'panzerschreck']]) {
+    const earlier = join(paths.mod, 'weapons', name, `${name}.item.luau`)
+    mkdirSync(dirname(earlier), { recursive: true })
+    writeFileSync(earlier, 'return {}\n')
     const done = convertWeapon(weapon, createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
     assert.deepEqual(done.files, [])
-    assert.match(done.warnings[0], /^weaponType (grenade|projectile): throwables and projectiles do not convert yet/)
+    assert.match(done.warnings[0], /^weaponType (grenade|projectile) does not convert yet, left out$/)
+    assert.ok(!existsSync(dirname(earlier)), name)
   }
+})
+
+test('a sound a weapon converted first still names its sources, Activision\'s marked, when listed after it', (context) => {
+  const repo = scratch(context)
+  const wav = join(repo, 'a.wav')
+  writeWav(wav, 22050, [0, 0.5], 1)
+  const iwd = '/home/Dev/cod2-binaries/1_0/iw_05.iwd'
+  const search = { *readAll(name) { if (name === 'sound/a.wav') yield { path: iwd, buf: readFileSync(wav) } }, list: () => [] }
+  const aliases = new Map([['weap_gun_fire', [{ file: 'sound/a.wav', volMin: 1, volMax: 1, pitchMin: 1, pitchMax: 1, delayMs: 0, distMax: 100 }]]])
+  const sounds = new Map()
+  const content = join(repo, 'content')
+  const byWeapon = recording(search)
+  convertSoundOnce('weap_gun_fire', aliases, byWeapon, content, sounds)
+  const bySound = recording(search)
+  convertSoundOnce('weap_gun_fire', aliases, bySound, content, sounds)
+  assert.deepEqual([...bySound.sources], [iwd])
+  writeAssetsFile(repo, [{ name: 'sound weap_gun_fire', files: [], sources: bySound.sources }])
+  assert.match(readFileSync(join(repo, 'ASSETS.md'), 'utf8'), /From ~\/Dev\/cod2-binaries\/1_0\/iw_05\.iwd \(\*\*Activision's\*\*\)\./)
+})
+
+test('all refuses --turn, which is a weapon\'s', () => {
+  const run = spawnSync(process.execPath, [join(import.meta.dirname, 'rawfrontexport.js'), 'all', 'convert.jsonc', '--tools', TOOLS, '--turn', '0,90,0'], { encoding: 'utf8' })
+  assert.equal(run.status, 1)
+  assert.match(run.stderr, /--turn is the weapon command's; give a weapon its "turn" in convert\.jsonc/)
 })
 
 test('a hip spread at rest above its most is the most at both', () => {

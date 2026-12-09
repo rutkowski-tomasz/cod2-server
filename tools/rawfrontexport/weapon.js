@@ -1,9 +1,8 @@
 // A CoD2 weapon file as a Raw Front weapon: its gun and hands with their view animations through
 // `rawfront-tools convert --weapon` (`guides/weapon-with-arms.md`), joined with its sounds (weapon-sounds.js), icons
 // and item file (item.js).
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
-import { tmpdir } from 'node:os'
 import { spawnSync } from 'node:child_process'
 import { readRig } from '../shared/xmodel.js'
 import { readWeaponFile, xmodelPath, gunAnims } from '../mapview/bundle.js'
@@ -49,7 +48,8 @@ export function clipsOf(file, anims) {
 export const weaponName = (weapon) => assetName(weapon.replace(/_mp$/i, ''))
 
 // Converts the weapon `weapon`, its weapon file `file`, into `<content>/weapons/<name>/` by `tools` (the published
-// rawfront-tools, run in `repo`), turned `turn` degrees (x, y, z) so its barrel faces +Z. Gives the animations written
+// rawfront-tools, run in `repo`), turned `turn` degrees (x, y, z) so its barrel faces +Z: into a folder of its own
+// first, which replaces the earlier one only once the convert succeeds. Gives the animations written
 // and their lengths in seconds by name, for its sounds and item file, and the materials skipped; throws on a missing
 // model or a failed convert.
 export function convertWeaponModel(weapon, file, search, { repo, content }, { tools, turn }) {
@@ -76,7 +76,10 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
     view = compose(compose(idle[rootIndex], invert(aimed[rootIndex])), aimed[0])
   }
 
-  const folder = mkdtempSync(join(tmpdir(), 'rawfrontexport-'))
+  // Inside `content`, so the finished folder moves into place; under a folder named content of its own, which Raw
+  // Front's convert names the animations' model from.
+  mkdirSync(content, { recursive: true })
+  const folder = mkdtempSync(join(content, '.converting-'))
   try {
     const source = join(folder, `${name}.gltf`)
     const written = writeSkinned(source, {
@@ -88,10 +91,13 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
     }, search)
     const joints = Object.fromEntries(Object.entries(handsSkeleton()).filter(([, joint]) => typeof joint !== 'string' || written.joints.includes(joint)))
     writeFileSync(join(folder, `${name}.skeleton.jsonc`), skeletonFile(joints))
+    const converting = join(folder, 'content', 'weapons', name)
+    const run = spawnSync(tools, ['convert', source, '--weapon', root, '--turn', turn.join(','), '--out', converting], { cwd: repo, encoding: 'utf8' })
+    if (run.status !== 0) throw new Error(`${tools} convert failed: ${run.error?.message ?? `${run.stdout}${run.stderr}`.trim()}`)
     const out = join(content, 'weapons', name)
     rmSync(out, { recursive: true, force: true })
-    const run = spawnSync(tools, ['convert', source, '--weapon', root, '--turn', turn.join(','), '--out', out], { cwd: repo, encoding: 'utf8' })
-    if (run.status !== 0) throw new Error(`${tools} convert failed: ${run.error?.message ?? `${run.stdout}${run.stderr}`.trim()}`)
+    mkdirSync(dirname(out), { recursive: true })
+    renameSync(converting, out)
     const lengths = Object.fromEntries(clips.map((clip) => [clip.name, Math.max(1, anims[clip.anim].frames - 1) / anims[clip.anim].fps]))
     return { anims, clips, lengths, skipped: written.skipped }
   } finally {
@@ -102,18 +108,22 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
 // Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds (weapon-sounds.js) and
 // icons, and its item file `<mod>/weapons/<name>/<name>.item.luau`. `sounds` keeps the aliases converted, shared by
 // the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
-// converted writes nothing and says why in its warnings.
+// converted says why in its warnings, and what an earlier run wrote of it is removed, so no item names a weapon gone.
 export function convertWeapon(weapon, search, paths, { tools, turn, sounds }) {
   const name = weaponName(weapon)
+  const leftOut = (why) => {
+    for (const folder of [paths.content, paths.mod]) rmSync(join(folder, 'weapons', name), { recursive: true, force: true })
+    return { name, files: [], entries: [], warnings: [`${why}, left out`] }
+  }
   const file = readWeaponFile(weapon, search)
-  if (!file) return { name, files: [], entries: [], warnings: [`no weapon file weapons/mp/${weapon}`] }
+  if (!file) return leftOut(`no weapon file weapons/mp/${weapon}`)
   const why = whyLeftOut(file)
-  if (why) return { name, files: [], entries: [], warnings: [`${why}, left out`] }
+  if (why) return leftOut(why)
   let model
   try {
     model = convertWeaponModel(weapon, file, search, paths, { tools, turn })
   } catch (error) {
-    return { name, files: [], entries: [], warnings: [`${error.message}, left out`] }
+    return leftOut(error.message)
   }
   const { clips, lengths } = model
   const warnings = model.skipped.map((skipped) => `${skipped}, not drawn`)
