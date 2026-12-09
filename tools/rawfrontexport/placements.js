@@ -9,21 +9,25 @@ import { mapPoint, modelAngles, METRES_PER_INCH } from './axes.js'
 import { toMillimetre } from './numbers.js'
 import { luau } from './luau.js'
 
-// Each table's kind of entry, in the order a map's file lists them, with the column naming its map and the entry it
-// makes of a row. A mystery box names its map by the rotation's id, its `mapId`.
+// Each table's kind of entry, in the order a map's module lists them, and the entry it makes of a row. A row names its
+// map by `mapName`, but a mystery box by the rotation's id, its `mapId`. An HQ's `hqLevel` may be empty, as nL's
+// column is nullable: its level is then left out, for the mod's default, as nL's HQ_defaultCapLevel.
 const KINDS = [
-  { table: 'hqs', kind: 'hq', entry: (row) => ({ ...placed(row, 'origin', 'angles'), radius: length(row.radius), height: length(row.height), level: +row.hqLevel }) },
+  { table: 'hqs', kind: 'hq', entry: (row) => ({ ...placed(row, 'origin', 'angles'), radius: length(row.radius), height: length(row.height), ...(row.hqLevel !== '' && { level: +row.hqLevel }) }) },
   { table: 'mysterybox', kind: 'mystery_box', entry: (row) => placed(row, 'org', 'ang') },
   { table: 'surprise', kind: 'surprise_box', entry: (row) => placed(row, 'origin', 'angles') },
   { table: 'waypoints_nodes', kind: 'waypoint', entry: (row) => ({ uid: +row.uid, position: position(row, 'origin') }) },
-  { table: 'waypoints_edges', kind: 'edge', entry: edge },
+  { table: 'waypoints_edges', kind: 'edge', entry: (row) => ({ from_uid: +row.fromUid, to_uid: +row.toUid, type_mask: +row.typeMask }) },
   { table: 'waypoints_camp_nodes', kind: 'camp_node', entry: (row) => ({ uid: +row.uid, position: position(row, 'origin'), group: +row.groupUid }) },
   { table: 'waypoints_camp_groups_stages', kind: 'camp_group_stage', entry: (row) => ({ group: +row.campGroup, stage: +row.stage }) },
 ]
 
-// Writes `<mod>/maps/<map>/placements.server.luau` for each map the CSVs in `folder` name, and
-// `<mod>/rotation.server.luau`. A map `hasMap` refuses is skipped, with one warning naming its rows.
-export function convertPlacements(folder, { mod }, hasMap) {
+// Writes `<mod>/maps/<map>/placements.server.luau` for each map of `libraryMaps`, empty for a map with no rows, so
+// `require("placements")` finds one on every map; and `<mod>/rotation.server.luau`. A map not among `libraryMaps` is
+// skipped, with one warning naming its rows.
+export function convertPlacements(folder, { mod }, libraryMaps) {
+  const library = new Set(libraryMaps)
+  const hasMap = (map) => library.has(map)
   const rotation = readTable(folder, 'rotation')
   const mapOfId = new Map(rotation.map((row) => [row.id, row.map]))
   const byMap = new Map()
@@ -63,7 +67,8 @@ export function convertPlacements(folder, { mod }, hasMap) {
   }
 
   const files = []
-  for (const [map, entries] of byMap) {
+  for (const map of [...library].sort()) {
+    const entries = byMap.get(map) ?? []
     const path = join(mod, 'maps', map, 'placements.server.luau')
     mkdirSync(join(mod, 'maps', map), { recursive: true })
     writeFileSync(path, listModule(`nL's places on ${map}, each naming its kind.`, entries))
@@ -82,17 +87,6 @@ function listModule(what, entries) {
   return `-- ${what} Converted from nL's tables by cod2-server's tools/rawfrontexport.\nreturn {\n${entries.map(line).join('')}}\n`
 }
 
-// An edge between two waypoints, by their uids, and its stance as nL's bitmask of edge types (bit 0 normal, 1 crouch,
-// 2 prone, 3 ladder, 4 jump, 5 mantle, 6 high jump), the one column of the four nL reads. Its type (a bit's number),
-// weight (the length between its waypoints) and select position are nL's older waypoint editor's: the current one
-// writes them 0, and a weight or select position of 0 is left out.
-function edge(row) {
-  const entry = { from_uid: +row.fromUid, to_uid: +row.toUid, type_mask: +row.typeMask, type: +row.type }
-  if (+row.weight) entry.weight = length(row.weight)
-  if (+row.selectOrigin0 || +row.selectOrigin1 || +row.selectOrigin2) entry.select_position = position(row, 'selectOrigin')
-  return entry
-}
-
 // A placed thing's position, from columns `<origin>0` to `2`, and its turn as the map converter turns a placed model,
 // from `<angles>0` to `2`: its yaw always, pitch and roll where not 0.
 function placed(row, origin, angles) {
@@ -104,10 +98,16 @@ const thousandth = (value) => +value / 1000
 const position = (row, origin) => mapPoint([0, 1, 2].map((axis) => thousandth(row[`${origin}${axis}`]))).map(toMillimetre)
 const length = (value) => toMillimetre(thousandth(value) * METRES_PER_INCH)
 
-// The rows of `<folder>/cod2_zom_<table>.csv`, each an object of its header's columns. nL's export quotes nothing:
-// no value holds a comma.
+// The rows of `<folder>/cod2_zom_<table>.csv`, its lines ending in CRLF as nL's export writes them, each an object of
+// its header's columns. nL's export quotes nothing: no value holds a comma, and a line of another column count fails.
 function readTable(folder, table) {
-  const [header, ...lines] = readFileSync(join(folder, `cod2_zom_${table}.csv`), 'utf8').split(/\r?\n/).filter(Boolean)
+  const file = `cod2_zom_${table}.csv`
+  const [header, ...lines] = readFileSync(join(folder, file), 'utf8').split(/\r?\n/)
   const columns = header.split(',')
-  return lines.map((line) => Object.fromEntries(line.split(',').map((value, index) => [columns[index], value])))
+  return lines.flatMap((line, index) => {
+    if (line === '') return []
+    const values = line.split(',')
+    if (values.length !== columns.length) throw new Error(`${file} line ${index + 2}: ${values.length} columns, its header ${columns.length}`)
+    return [Object.fromEntries(values.map((value, column) => [columns[column], value]))]
+  })
 }

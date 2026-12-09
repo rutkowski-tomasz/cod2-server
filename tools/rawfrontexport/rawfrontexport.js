@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Converts CoD2 assets into Raw Front's: a map, a model, a character, a weapon, a sound, an image or nL's placements,
 // or all that a repo's convert.jsonc lists.
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, basename, dirname, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { parseArgs } from 'node:util'
@@ -104,8 +104,8 @@ function convertMaterial(target, search) {
 // nL's tables in the CSV folder `target`, for the maps of nl-cod2-library alone.
 function convertPlacementsCommand(target) {
   const folder = resolve(target)
-  const hasMap = (map) => existsSync(join(LIBRARY_IWDS, `${map}.iwd`))
-  return { name: 'placements', ...convertPlacements(folder, paths, hasMap), sources: new Set([folder]) }
+  const libraryMaps = readdirSync(LIBRARY_IWDS).filter((file) => file.endsWith('.iwd')).map((file) => basename(file, '.iwd'))
+  return { name: 'placements', ...convertPlacements(folder, paths, libraryMaps), sources: new Set([folder]) }
 }
 
 // Each asset convert.jsonc lists, by its own command and settings, the sources each read noted for ASSETS.md. A
