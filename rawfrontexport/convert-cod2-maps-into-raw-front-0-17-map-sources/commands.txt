@@ -15,3 +15,9 @@ mp_skyscraper_overview_before: node tools/mapview/mapview.js render mp_skyscrape
 mp_skyscraper_overview_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos 29.210,27.940,29.210 --yaw 225 --pitch -25 --no-band
 mp_skyscraper_street_before: node tools/mapview/mapview.js render mp_skyscraper --pos 1250,-140,90 --angles 5,0,0 --ents off --labels off --fov 96.4
 mp_skyscraper_street_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos 31.750,2.286,3.556 --yaw 90 --pitch -5 --no-band
+mp_skyscraper_sky_before: node tools/mapview/mapview.js render mp_skyscraper --pos 1250,-140,90 --angles -20,0,0 --ents off --labels off --fov 96.4
+mp_skyscraper_sky_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos 31.750,2.286,3.556 --yaw 90 --pitch 20 --no-band
+mp_box_outside_before: node tools/mapview/mapview.js render mp_box --pos -2000,-1700,1000 --angles 14,41,0 --ents off --labels off --fov 96.4
+mp_box_outside_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos -50.800,25.400,43.180 --yaw 131 --pitch -14 --no-band
+mp_cake_outside_before: node tools/mapview/mapview.js render mp_cake --pos -4500,-4500,1200 --angles 13,41,0 --ents off --labels off --fov 96.4
+mp_cake_outside_after:  rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos -114.300,30.480,114.300 --yaw 131 --pitch -13 --no-band
