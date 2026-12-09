@@ -1,10 +1,11 @@
 // Builds the self-contained map bundle: geometry, entities, and the textures, lightmaps and sky it draws with.
 import { readFileSync, existsSync } from 'node:fs'
-import { resolve, basename, join } from 'node:path'
+import { resolve, basename } from 'node:path'
 import { parseMaterial, readMaterialImage } from '../shared/material.js'
 import { parseFont } from '../shared/font.js'
 import { decodeIwi, iwiInfo } from '../shared/iwi.js'
 import { pngDataUrl } from '../shared/png.js'
+import { readFog } from '../shared/fog.js'
 import { readXModel, readRig } from '../shared/xmodel.js'
 import { readBsp } from './bsp.js'
 import { readMap } from './map.js'
@@ -383,22 +384,6 @@ function describeMaterial(name, search, lit) {
     return buf && iwiInfo(buf).format ? image : undefined
   }
   return { ...info, width, height, normalMap: usable(mat.normalMap), specularMap: usable(mat.specularMap) }
-}
-
-// The fog the map's script sets: its first setExpFog or setCullFog called with numbers.
-function readFog(name, search, scriptDir) {
-  const file = scriptDir && join(scriptDir, `${name}.gsc`)
-  const script = search.read(`maps/mp/${name}.gsc`) ?? (file && existsSync(file) ? readFileSync(file) : null)
-  if (!script) return null
-  const code = script.toString('latin1').replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, '')
-  for (const [, kind, args] of code.matchAll(/\bset(exp|cull)fog\s*\(([^)]*)\)/gi)) {
-    const n = args.split(',').map((a) => (a.trim() ? +a : NaN))
-    if (n.some(Number.isNaN)) continue
-    const k = kind.toLowerCase()
-    if (k === 'exp' && n.length >= 4) return { kind: 'exp', density: n[0], color: n.slice(1, 4) }
-    if (k === 'cull' && n.length >= 5) return { kind: 'cull', near: n[0], far: n[1], color: n.slice(2, 5) }
-  }
-  return null
 }
 
 // A map's own iwd is added as a source by the caller, so its map is found by name like a stock one.
