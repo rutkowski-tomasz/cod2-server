@@ -5,10 +5,14 @@ mp_box_spawn_before: node tools/mapview/mapview.js render mp_box --pos 88,616,68
 mp_box_spawn_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 2.235,1.727,-15.646 --yaw 360 --pitch 0 --no-band
 mp_box_overview_before: node tools/mapview/mapview.js render mp_box --pos -640,-520,560 --angles 30,40,0 --ents off --labels off --fov 96.4
 mp_box_overview_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos -16.256,14.224,13.208 --yaw 130 --pitch -30 --no-band
+mp_box_outside_before: node tools/mapview/mapview.js render mp_box --pos -2000,-1700,1000 --angles 14,41,0 --ents off --labels off --fov 96.4
+mp_box_outside_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos -50.800,25.400,43.180 --yaw 131 --pitch -14 --no-band
 mp_cake_spawn_before: node tools/mapview/mapview.js render mp_cake --pos -24,0,140 --angles 0,180,0 --ents off --labels off --fov 96.4
 mp_cake_spawn_after:  rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos -0.610,3.556,0.000 --yaw 270 --pitch 0 --no-band
 mp_cake_overview_before: node tools/mapview/mapview.js render mp_cake --pos 0,0,408 --angles 35,270,0 --ents off --labels off --fov 96.4
 mp_cake_overview_after:  rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos 0.000,10.363,0.000 --yaw 360 --pitch -35 --no-band
+mp_cake_outside_before: node tools/mapview/mapview.js render mp_cake --pos -4500,-4500,1200 --angles 13,41,0 --ents off --labels off --fov 96.4
+mp_cake_outside_after:  rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos -114.300,30.480,114.300 --yaw 131 --pitch -13 --no-band
 mp_skyscraper_spawn_before: node tools/mapview/mapview.js render mp_skyscraper --pos -480,-480,76 --angles 0,0,0 --ents off --labels off --fov 96.4
 mp_skyscraper_spawn_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos -12.192,1.930,12.192 --yaw 90 --pitch 0 --no-band
 mp_skyscraper_overview_before: node tools/mapview/mapview.js render mp_skyscraper --pos 1150,-1150,1100 --angles 25,135,0 --ents off --labels off --fov 96.4
@@ -17,7 +21,9 @@ mp_skyscraper_street_before: node tools/mapview/mapview.js render mp_skyscraper 
 mp_skyscraper_street_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos 31.750,2.286,3.556 --yaw 90 --pitch -5 --no-band
 mp_skyscraper_sky_before: node tools/mapview/mapview.js render mp_skyscraper --pos 1250,-140,90 --angles -20,0,0 --ents off --labels off --fov 96.4
 mp_skyscraper_sky_after:  rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos 31.750,2.286,3.556 --yaw 90 --pitch 20 --no-band
-mp_box_outside_before: node tools/mapview/mapview.js render mp_box --pos -2000,-1700,1000 --angles 14,41,0 --ents off --labels off --fov 96.4
-mp_box_outside_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos -50.800,25.400,43.180 --yaw 131 --pitch -14 --no-band
-mp_cake_outside_before: node tools/mapview/mapview.js render mp_cake --pos -4500,-4500,1200 --angles 13,41,0 --ents off --labels off --fov 96.4
-mp_cake_outside_after:  rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos -114.300,30.480,114.300 --yaw 131 --pitch -13 --no-band
+mp_throne_floor_before: node tools/mapview/mapview.js render mp_throne --pos -1480,-950,-50 --angles 25,212,0 --ents off --labels off --fov 96.4
+mp_throne_floor_after:  rawfront-tools screenshot nl-infected/maps/mp_throne/mp_throne.map --pos -37.592,-1.270,24.130 --yaw 302 --pitch -25 --no-band
+mp_throne_shrub_before: node tools/mapview/mapview.js render mp_throne --pos 832,-40,-480 --angles 10,0,0 --ents off --labels off --fov 96.4
+mp_throne_shrub_after:  rawfront-tools screenshot nl-infected/maps/mp_throne/mp_throne.map --pos 21.133,-12.192,1.016 --yaw 90 --pitch -10 --no-band
+mp_throne_shrub_behind_before: node tools/mapview/mapview.js render mp_throne --pos 1232,-40,-480 --angles 10,180,0 --ents off --labels off --fov 96.4
+mp_throne_shrub_behind_after:  rawfront-tools screenshot nl-infected/maps/mp_throne/mp_throne.map --pos 31.293,-12.192,1.016 --yaw 270 --pitch -10 --no-band
