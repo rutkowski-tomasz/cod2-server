@@ -17,3 +17,14 @@ south_east_before: node tools/mapview/mapview.js render mp_box --pos 150,-100,90
 south_east_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 3.81,22.86,2.54 --yaw 36.1 --pitch -58.6 --no-band
 waypoints_before: node tools/mapview/mapview.js render mp_box --pos 196.85,629.9,86.6 --angles 16.5,-162.8,0 --fov 96.4 --addon addon.js --ents off --labels off
 waypoints_after:  rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 5,2.2,-16 --yaw -72.8 --pitch -16.5 --no-band
+
+# The pictures were taken while the converter wrote placements.jsonc; mark.mjs reads that form. The converter now
+# writes the same entries as placements.server.luau, with the same numbers.
+#
+# The modules load: a throwaway gametype, scripts/probe.server.luau, requires "placements" and "rotation" over the
+# converted mp_box ("probe" added to its own file's gametypes, the mp_box module left out of the stock copy so the
+# mod's map layer is the only one holding it), run by scripts/probe.scenario.luau:
+#   rawfront-tools --stock out/stock screenshot scenarios/probe.scenario.luau --time 2.5
+#   INF probe    probe: 5 hq of 1757 placements, first at -15.283, rotation of 80 maps
+# mp_forestcamp's module, the biggest, put in mp_box's place:
+#   INF probe    probe: 0 hq of 3278 placements, first at 12.383, rotation of 80 maps
