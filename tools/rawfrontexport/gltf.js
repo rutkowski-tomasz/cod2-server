@@ -10,7 +10,7 @@ const ELEMENT_ARRAY_BUFFER = 34963
 
 export class Gltf {
   constructor(generator = 'cod2-server tools/rawfrontexport') {
-    this.json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: [] }], nodes: [], meshes: [], skins: [], animations: [], materials: [], textures: [], images: [], samplers: [{}], accessors: [], bufferViews: [], buffers: [] }
+    this.json = { asset: { version: '2.0', generator }, scene: 0, scenes: [{ nodes: [] }], extensionsUsed: [], nodes: [], meshes: [], skins: [], animations: [], materials: [], textures: [], images: [], samplers: [{}], accessors: [], bufferViews: [], buffers: [] }
     this.chunks = []
     this.byteLength = 0
     this.imageIndex = new Map()
@@ -51,12 +51,22 @@ export class Gltf {
   }
 
   // `alpha` is OPAQUE, MASK (cut at `cutoff`) or BLEND; `color` multiplies the image, its alpha too; an `unlit`
-  // material glows its image, unlit by anything.
-  material({ name, image, alpha = 'OPAQUE', cutoff = 0.5, color = [1, 1, 1, 1], unlit = false, doubleSided = false, extras }) {
+  // material is lit by nothing. Either glows its image by `glow`, [r, g, b], on top of its light; an unlit one without
+  // a `glow` by `color`. A glow past 1 is its colour, largest part 1, and KHR_materials_emissive_strength's strength,
+  // as glTF's emissive factor stops at 1.
+  material({ name, image, alpha = 'OPAQUE', cutoff = 0.5, color = [1, 1, 1, 1], unlit = false, glow, doubleSided = false, extras }) {
     const pbr = { baseColorFactor: unlit ? [0, 0, 0, color[3]] : color, metallicFactor: 0, roughnessFactor: 1 }
     if (image) pbr.baseColorTexture = { index: this.texture(image) }
     const material = { name, pbrMetallicRoughness: pbr }
-    if (unlit && image) Object.assign(material, { emissiveTexture: { index: this.texture(image) }, emissiveFactor: color.slice(0, 3) })
+    const emissive = glow ?? (unlit ? color.slice(0, 3) : undefined)
+    const strength = emissive && Math.max(...emissive)
+    if (image && strength > 0) {
+      Object.assign(material, { emissiveTexture: { index: this.texture(image) }, emissiveFactor: strength > 1 ? emissive.map((part) => part / strength) : emissive })
+      if (strength > 1) {
+        material.extensions = { KHR_materials_emissive_strength: { emissiveStrength: strength } }
+        if (!this.json.extensionsUsed.includes('KHR_materials_emissive_strength')) this.json.extensionsUsed.push('KHR_materials_emissive_strength')
+      }
+    }
     if (alpha !== 'OPAQUE') material.alphaMode = alpha
     if (alpha === 'MASK') material.alphaCutoff = cutoff
     if (doubleSided) material.doubleSided = true

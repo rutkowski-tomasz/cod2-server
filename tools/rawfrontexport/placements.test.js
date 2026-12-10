@@ -68,3 +68,17 @@ test('a line of another column count than its header fails, naming its table and
   writeTables(folder, { ...TABLES, surprise: [TABLES.surprise[0], '1,mp_one,0,0,0,0,0'] })
   assert.throws(() => convertPlacements(folder, { mod: join(folder, 'nl-infected') }, ['mp_one']), { message: 'cod2_zom_surprise.csv line 2: 7 columns, its header 8' })
 })
+
+test('maps not converted get no module and no rotation row, so the mod never picks one it lacks', (context) => {
+  const folder = mkdtempSync(join(tmpdir(), 'rawfrontexport-placements-'))
+  context.after(() => rmSync(folder, { recursive: true, force: true }))
+  writeTables(folder, TABLES)
+  const mod = join(folder, 'nl-infected')
+
+  const { files, warnings } = convertPlacements(folder, { mod }, ['mp_one', 'mp_empty'], ['mp_empty', 'mp_typo'])
+  assert.deepEqual(files, [join(mod, 'maps/mp_empty/placements.server.luau'), join(mod, 'rotation.server.luau')])
+  assert.ok(warnings.includes('1 map not converted, its rows skipped (2 hq, 1 mystery_box, 1 surprise_box, 2 waypoint, 2 edge, 1 camp_node, 1 camp_group_stage, 1 rotation): mp_one'))
+  assert.ok(warnings.includes('mp_typo: not in the library, so no placements written'))
+  assert.deepEqual(entries(join(mod, 'rotation.server.luau')), [])
+  assert.ok(!existsSync(join(mod, 'maps/mp_one')))
+})

@@ -6,6 +6,7 @@ import { decodeIwi } from '../shared/iwi.js'
 import { anglesToForward, normalize, parseVec } from '../mapview/math.js'
 import { mapDirection } from './axes.js'
 import { toThousandth } from './numbers.js'
+import { hueOf } from './light.js'
 
 const WIDTH = 2048
 const HEIGHT = WIDTH / 2
@@ -33,8 +34,10 @@ export function writeMapSky({ name, worldspawn, sky, search, content, mod }) {
   const cube = iwi && decodeIwi(iwi)
   const faces = cube?.faces?.map((rgba) => ({ width: cube.width, height: cube.height, rgba }))
   if (sky && !faces) warnings.push(`sky ${sky.material}: its image ${sky.image} is missing or not a cube, the flat sky instead`)
-  const light = worldspawn.sunlight ? +worldspawn.sunlight : DEFAULT_SUN.light
-  const color = worldspawn.suncolor ? parseVec(worldspawn.suncolor) : DEFAULT_SUN.color
+  // The sun is `sunlight` less `ambient`, as cod2rad lights it.
+  const light = Math.max(0, (worldspawn.sunlight ? +worldspawn.sunlight : DEFAULT_SUN.light) - +(worldspawn.ambient ?? 0))
+  // cod2rad takes `suncolor` as a hue, as a lamp's `_color`: mp_loop's `100 100 105` is near white.
+  const color = hueOf(worldspawn.suncolor, DEFAULT_SUN.color)
   const isNight = NIGHT_SKIES.test(sky?.material ?? '')
   const skyFile = { time_of_day: isNight ? 'night' : 'day', sun_light: color.map((c) => toThousandth(c * light * SUN_LIGHT_SCALE)) }
   if (isNight) skyFile.brightness = NIGHT_BRIGHTNESS

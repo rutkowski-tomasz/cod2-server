@@ -5,6 +5,7 @@ import { parseMaterial } from '../shared/material.js'
 import { decodeIwi } from '../shared/iwi.js'
 import { encodePng } from '../shared/png.js'
 import { uniqueName } from './names.js'
+import { referencesOf } from './light.js'
 
 // Where an alpha-tested image is cut, as mapview cuts it.
 const ALPHA_CUTOFF = 0.4
@@ -15,8 +16,9 @@ const TOOL = /^(caulk|clip|nodraw|hint|skip|trigger|portal|lightgrid|ladder|mant
 // Gives `material(name)`: what the material `name` is, read without writing anything — `{ skip, why }` for one not
 // drawn: a tool, the sky (with its `image`), a decal, a blend glTF cannot say or a missing material; else its
 // `image`, `isWater` and `isBlend`, whether it blends over what is behind it. And `look(name)`: how to draw it in a
-// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour and whether it is unlit — or
-// `{ skip, why }`, its image missing too. Also the files written.
+// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour, whether it is unlit and its
+// image's `reference` brightness for its glow (`referencesOf`) — or `{ skip, why }`, its image missing too. Also the
+// files written.
 export function materials(search, folder) {
   const read = new Map()
   const drawn = new Map()
@@ -51,12 +53,14 @@ export function materials(search, folder) {
     const { techset, isWater, isBlend } = described
     const image = writeImage(described.image)
     if (!image) return { skip: 'missing', why: `its image ${described.image} is missing` }
-    if (isWater) return { name, image: image.file, alpha: 'BLEND', color: [1, 1, 1, WATER_OPACITY] }
-    if (isBlend) return { name, image: image.file, alpha: 'BLEND' }
+    const blended = { name, image: image.file, alpha: 'BLEND', reference: image.reference.blended }
+    if (isWater) return { ...blended, color: [1, 1, 1, WATER_OPACITY] }
+    if (isBlend) return blended
     // A replace techset draws opaque whatever its image's alpha, as mapview does.
     const cut = techset.includes('alphatest') || (image.hasAlpha && !/(^|_)replace(_|$)/.test(techset))
     const unlit = techset.startsWith('unlit')
-    return cut ? { name, image: image.file, alpha: 'MASK', cutoff: ALPHA_CUTOFF, unlit } : { name, image: image.file, alpha: 'OPAQUE', unlit }
+    const look = { name, image: image.file, unlit }
+    return cut ? { ...look, alpha: 'MASK', cutoff: ALPHA_CUTOFF, reference: image.reference.cut } : { ...look, alpha: 'OPAQUE', reference: image.reference.opaque }
   }
   function writeImage(image) {
     if (!written.has(image)) {
@@ -64,7 +68,7 @@ export function materials(search, folder) {
       const decoded = writeIwiPng(search, image, join(folder, `${name}.png`))
       if (decoded) files.push(join(folder, `${name}.png`))
       else taken.delete(name)
-      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba) })
+      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba), reference: referencesOf(decoded.rgba, ALPHA_CUTOFF) })
     }
     return written.get(image)
   }

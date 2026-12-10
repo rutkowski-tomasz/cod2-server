@@ -22,12 +22,15 @@ const KINDS = [
   { table: 'waypoints_camp_groups_stages', kind: 'camp_group_stage', entry: (row) => ({ group: +row.campGroup, stage: +row.stage }) },
 ]
 
-// Writes `<mod>/maps/<map>/placements.server.luau` for each map of `libraryMaps`, empty for a map with no rows, so
-// `require("placements")` finds one on every map; and `<mod>/rotation.server.luau`. A map not among `libraryMaps` is
-// skipped, with one warning naming its rows.
-export function convertPlacements(folder, { mod }, libraryMaps) {
+// Writes `<mod>/maps/<map>/placements.server.luau` for each map of `libraryMaps` that `convertedMaps` names, empty for
+// a map with no rows, so `require("placements")` finds one on every map; and `<mod>/rotation.server.luau`. A map not
+// among them is skipped, its rotation row too, so the mod never picks a map it lacks: one warning names the maps not
+// converted and counts their rows, one for each map not in the library names its rows, and one for each of
+// `convertedMaps` not in the library.
+export function convertPlacements(folder, { mod }, libraryMaps, convertedMaps = libraryMaps) {
   const library = new Set(libraryMaps)
-  const hasMap = (map) => library.has(map)
+  const converted = new Set(convertedMaps)
+  const hasMap = (map) => library.has(map) && converted.has(map)
   const rotation = readTable(folder, 'rotation')
   const mapOfId = new Map(rotation.map((row) => [row.id, row.map]))
   const byMap = new Map()
@@ -61,13 +64,18 @@ export function convertPlacements(folder, { mod }, libraryMaps) {
     }
     maps.push({ map: row.map, name: row.name, is_in_turn: row.turn === '1', min_player_count: +row.minPlayers, max_player_count: +row.maxPlayers })
   }
-  for (const [map, counts] of skipped) {
-    const rows = [...counts].map(([what, count]) => `${count} ${what}`).join(', ')
-    warnings.push(`${map}: not in the library, its rows skipped (${rows})`)
+  const rowsOf = (counts) => [...counts].map(([what, count]) => `${count} ${what}`).join(', ')
+  const notConverted = [...skipped.keys()].filter((map) => library.has(map)).sort()
+  for (const [map, counts] of skipped) if (!library.has(map)) warnings.push(`${map}: not in the library, its rows skipped (${rowsOf(counts)})`)
+  if (notConverted.length) {
+    const total = new Map()
+    for (const map of notConverted) for (const [what, count] of skipped.get(map)) total.set(what, (total.get(what) ?? 0) + count)
+    warnings.push(`${notConverted.length} map${notConverted.length === 1 ? '' : 's'} not converted, ${notConverted.length === 1 ? 'its' : 'their'} rows skipped (${rowsOf(total)}): ${notConverted.join(', ')}`)
   }
+  for (const map of converted) if (!library.has(map)) warnings.push(`${map}: not in the library, so no placements written`)
 
   const files = []
-  for (const map of [...library].sort()) {
+  for (const map of [...library].filter(hasMap).sort()) {
     const entries = byMap.get(map) ?? []
     const path = join(mod, 'maps', map, 'placements.server.luau')
     mkdirSync(join(mod, 'maps', map), { recursive: true })

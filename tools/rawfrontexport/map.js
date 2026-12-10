@@ -10,7 +10,8 @@ import { Gltf } from './gltf.js'
 import { materials, writeIwiPng } from './materials.js'
 import { writeMapSky } from './sky.js'
 import { writeStaticModel, propName } from './model.js'
-import { brushShapes, clipMeshes, mantleBoxes, triangleShape } from './collision.js'
+import { brushShapes, clipMeshes, mantleBoxes, patchShapes } from './collision.js'
+import { FULLBRIGHT, hueOf, mapAmbient, lightmapLight, glowOf } from './light.js'
 import { layerFinder, lift } from './layers.js'
 import { floorFinder } from './floor.js'
 import { triggerOf } from './triggers.js'
@@ -20,11 +21,8 @@ import { mapPoint, mapDirection, yawOf, modelAngles, METRES_PER_INCH } from './a
 import { round, toMillimetre, toThousandth, hexColour } from './numbers.js'
 
 const SPAWNS = { mp_ctf_spawn_allied: 'spawn_allies', mp_ctf_spawn_axis: 'spawn_axis', mp_tdm_spawn: 'spawn_tdm' }
-// A light's radius where it gives none, as Radiant's.
-const DEFAULT_LIGHT_RADIUS = 300
 // A lamp's candela per square metre of its range: one rule for every light, tuned against mapview's lightmaps.
 const CANDELA_PER_SQUARE_METRE = 18
-const PATCH_TRIANGLES_PER_SHAPE = 256
 // Raw Front's limits on a fog's half distance, in metres.
 const FOG_HALF_DISTANCE = { min: 2, max: 2000 }
 // How far a blend layer is drawn off the surface it lies on, in metres, so the two do not flicker.
@@ -59,6 +57,7 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   }))
   const geometry = join(content, 'maps', name, 'props', 'geometry')
   const looks = materials(search, geometry)
+  const worldspawn = entities.find((entity) => entity.classname === 'worldspawn')?.keys ?? {}
   const map = {
     name,
     search,
@@ -78,6 +77,7 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
     props: new Map(),
     partFiles: new Set(['world']),
   }
+  map.ambient = mapAmbient(worldspawn, bsp.lightmaps.length > 0 ? lightmapLight(bsp.models[0], bsp.vertex, bsp.lightmaps, looks) : undefined)
   const objects = []
 
   const world = new Gltf()
@@ -89,9 +89,7 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   }
   const mantled = mantleBoxes(bsp.models[0].brushes)
   for (const sides of bsp.models[0].brushes) objects.push(...brushShapes(sides, mantled))
-  for (let at = 0; at < bsp.collisionTriangles.length; at += PATCH_TRIANGLES_PER_SHAPE) {
-    objects.push(triangleShape(bsp.collisionTriangles.slice(at, at + PATCH_TRIANGLES_PER_SHAPE)))
-  }
+  objects.push(...patchShapes(bsp.collisionTriangles))
 
   const unconverted = new Map()
   for (const entity of entities) {
@@ -112,7 +110,6 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   writeSource(source, objects)
   map.files.push(source)
 
-  const worldspawn = entities.find((entity) => entity.classname === 'worldspawn')?.keys ?? {}
   const skyMaterial = [...map.skipped].find(([, look]) => look.skip === 'sky')
   const sky = writeMapSky({ name, worldspawn, sky: skyMaterial && { material: skyMaterial[0], image: skyMaterial[1].image }, search, content, mod })
   map.files.push(...sky.files)
@@ -138,7 +135,10 @@ function drawMeshes(model, gltf, map) {
       continue
     }
     const geometry = soupGeometry(soups, map.bsp.vertex)
-    const mesh = gltf.mesh(material, [{ ...(layer === 'lifted' ? lift(geometry, LAYER_LIFT) : geometry), material: gltf.material(look) }])
+    // An unlit surface, or any on a map without lightmaps, shows its image as it is, as CoD2 draws it fullbright.
+    const unlit = look.unlit || map.ambient === FULLBRIGHT
+    const glow = glowOf(look.reference, unlit ? FULLBRIGHT : map.ambient)
+    const mesh = gltf.mesh(material, [{ ...(layer === 'lifted' ? lift(geometry, LAYER_LIFT) : geometry), material: gltf.material({ ...look, unlit, glow }) }])
     if (mesh === null) continue
     gltf.node({ name: material, mesh, extras: { solid: false } })
     map.drawn.add(material)
@@ -160,10 +160,14 @@ function scriptOrigin({ keys, origin }) {
   return { kind: 'marker', name: keys.targetname, position: metres(origin), yaw: yawOf(yawOfEntity(keys)) }
 }
 
-function lamp({ keys, origin }) {
-  const range = (keys.radius ? +keys.radius : DEFAULT_LIGHT_RADIUS) * METRES_PER_INCH
-  const color = keys._color ? parseVec(keys._color) : [1, 1, 1]
-  return { kind: 'lamp', position: metres(origin), intensity: Math.round(CANDELA_PER_SQUARE_METRE * range * range), color: hexColour(color), range: toMillimetre(range) }
+// A light as a point lamp; none without a `radius`, as cod2rad compiles no light from one, warned of in `map`.
+export function lamp({ keys, origin }, map) {
+  if (!(+keys.radius > 0)) {
+    map.warnings.push(`light at ${origin.join(' ')}: no radius, left out, as cod2rad compiles none`)
+    return null
+  }
+  const range = +keys.radius * METRES_PER_INCH
+  return { kind: 'lamp', position: metres(origin), intensity: Math.round(CANDELA_PER_SQUARE_METRE * range * range), color: hexColour(hueOf(keys._color, [1, 1, 1])), range: toMillimetre(range) }
 }
 
 // A misc_model as a prop of its xmodel; a script_model as a part of it, named by its targetname.

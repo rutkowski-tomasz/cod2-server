@@ -5,9 +5,17 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
-import { convertMap } from './map.js'
+import { convertMap, lamp } from './map.js'
 
 const IWD = join(homedir(), 'Dev/nl-cod2-library/src/iwds/mp_box.iwd')
+
+test('a light without a radius is left out and warned of; one with a radius is a lamp in its colour\'s hue', () => {
+  const map = { warnings: [] }
+  assert.equal(lamp({ keys: { _color: '1 1 1' }, origin: [8, 16, 32] }, map), null)
+  assert.equal(lamp({ keys: { radius: '0' }, origin: [8, 16, 32] }, map), null)
+  assert.deepEqual(map.warnings, ['light at 8 16 32: no radius, left out, as cod2rad compiles none', 'light at 8 16 32: no radius, left out, as cod2rad compiles none'])
+  assert.equal(lamp({ keys: { radius: '100', _color: '0.5 0.5 0.25' }, origin: [0, 0, 0] }, map).color, '#ffff80')
+})
 
 test('mp_box converts into a map source, its drawn props and its own file', { skip: !existsSync(IWD) && `no ${IWD}` }, (context) => {
   const repo = mkdtempSync(join(tmpdir(), 'rawfrontexport-'))
