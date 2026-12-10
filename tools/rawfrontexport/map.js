@@ -17,6 +17,7 @@ import { floorFinder } from './floor.js'
 import { triggerOf } from './triggers.js'
 import { writeSource, nameCopiesApart } from './source.js'
 import { uniqueName } from './names.js'
+import { luauModule } from './luau.js'
 import { mapPoint, mapDirection, yawOf, modelAngles, METRES_PER_INCH } from './axes.js'
 import { round, toMillimetre, toThousandth, hexColour } from './numbers.js'
 
@@ -118,8 +119,18 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   const ownPath = join(mod, 'maps', name, `${name}.jsonc`)
   mkdirSync(join(mod, 'maps', name), { recursive: true })
   writeFileSync(ownPath, `${JSON.stringify(own, null, 2)}\n`)
-  map.files.push(...files, ownPath)
+  const northPath = join(mod, 'maps', name, 'north.shared.luau')
+  writeFileSync(northPath, northModule(name, worldspawn))
+  map.files.push(...files, ownPath, northPath)
   return { files: map.files, warnings: map.warnings, counts: count(objects) }
+}
+
+// The map's north as a module for a mod's compass, `maps/<map>/north.shared.luau`, which a script requires as
+// `north.shared`, found in the map's folder: `north_yaw`, the yaw in radians a player faces looking north, from the
+// worldspawn's northyaw, CoD2's yaw of north, 0 when it has none (g_spawn_mp.c:728).
+export function northModule(name, worldspawn) {
+  const northYaw = (yawOf(Number(worldspawn.northyaw) || 0) * Math.PI) / 180
+  return luauModule(`${name}'s north, converted from its worldspawn's northyaw by cod2-server's rawfrontexport.`, { north_yaw: round(northYaw, 100000) })
 }
 
 // The drawn meshes of the brush model `model` into `gltf`, one a material, each stopping nothing; a blend layer drawn

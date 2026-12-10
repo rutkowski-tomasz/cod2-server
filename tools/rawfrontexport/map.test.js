@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
-import { convertMap, lamp } from './map.js'
+import { convertMap, lamp, northModule } from './map.js'
 
 const IWD = join(homedir(), 'Dev/nl-cod2-library/src/iwds/mp_box.iwd')
 
@@ -15,6 +15,12 @@ test('a light without a radius is left out and warned of; one with a radius is a
   assert.equal(lamp({ keys: { radius: '0' }, origin: [8, 16, 32] }, map), null)
   assert.deepEqual(map.warnings, ['light at 8 16 32: no radius, left out, as cod2rad compiles none', 'light at 8 16 32: no radius, left out, as cod2rad compiles none'])
   assert.equal(lamp({ keys: { radius: '100', _color: '0.5 0.5 0.25' }, origin: [0, 0, 0] }, map).color, '#ffff80')
+})
+
+test('a map\'s north is its northyaw turned into Raw Front\'s yaw, in radians, 90° when it has none', () => {
+  assert.match(northModule('mp_none', {}), /^-- mp_none's north, .*\nreturn \{ north_yaw = 1\.5708 \}\n$/)
+  assert.match(northModule('mp_turned', { northyaw: '90' }), /return \{ north_yaw = 3\.14159 \}/)
+  assert.match(northModule('mp_back', { northyaw: '-90' }), /return \{ north_yaw = 0 \}/)
 })
 
 test('mp_box converts into a map source, its drawn props and its own file', { skip: !existsSync(IWD) && `no ${IWD}` }, (context) => {

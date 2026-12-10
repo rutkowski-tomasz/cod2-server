@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
-import { convertWeapon, clipsOf, weaponJoint, withNamedBones, heldTurn, withThrowableRest } from './weapon.js'
+import { convertWeapon, writeMaxAmmoModule, clipsOf, weaponJoint, withNamedBones, heldTurn, withThrowableRest } from './weapon.js'
 import { turnOf, degreesOf } from './pose.js'
 import { joinRigs, rigidPieces } from './skinned.js'
 import { parseMaterial } from '../shared/material.js'
@@ -311,4 +311,16 @@ test('a gun bone CoD2 left unnamed is named, so convert takes it as the weapon j
   assert.deepEqual(withNamedBones(axe).bones.map((b) => b.name), ['gun', 'gun_1', 'tag_flash'])
   const joined = joinRigs(HANDS, withNamedBones(axe), 'tag_weapon')
   assert.equal(joined.bones[weaponJoint(joined, HANDS)].name, 'gun')
+})
+
+test('the max ammo module keeps every weapon\'s maxAmmo between runs, sorted, and drops a weapon left out', (context) => {
+  const repo = scratch(context)
+  const paths = { content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
+  writeMaxAmmoModule(paths, 'mp40', 330)
+  writeMaxAmmoModule(paths, 'beretta', 70)
+  const path = writeMaxAmmoModule(paths, 'hbat', 0)
+  assert.equal(path, join(paths.mod, 'weapons', 'max_ammo.shared.luau'))
+  assert.match(readFileSync(path, 'utf8'), /\nreturn \{\n\tberetta = 70,\n\thbat = 0,\n\tmp40 = 330,\n\}\n$/)
+  writeMaxAmmoModule(paths, 'hbat', null)
+  assert.match(readFileSync(path, 'utf8'), /\nreturn \{\n\tberetta = 70,\n\tmp40 = 330,\n\}\n$/)
 })
