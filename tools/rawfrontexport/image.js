@@ -5,13 +5,12 @@ import { parseMaterial } from '../shared/material.js'
 import { writeIwiPng } from './materials.js'
 import { assetName } from './names.js'
 
-// Converts the material `material` into `content`. Gives the image's path as a mod names it and the file written, or
-// `{ why }`.
-export function convertImage(material, search, content) {
+// Converts the material `material` into `content`, as `images/<name>.png`, the material's name by default. Gives the
+// image's path as a mod names it and the file written, or `{ why }`.
+export function convertImage(material, search, content, name = assetName(material)) {
   const buf = search.read(`materials/${material}`)
   const parsed = buf && parseMaterial(buf)
   if (!parsed) return { why: `${material}: ${buf ? 'its material does not read' : 'no such material'}` }
-  const name = assetName(material)
   const path = join(content, 'images', `${name}.png`)
   if (!writeIwiPng(search, parsed.image, path)) return { why: `${material}: its image ${parsed.image} is missing` }
   return { path: `images/${name}`, file: path }

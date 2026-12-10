@@ -1,4 +1,4 @@
-// CoD2 sound aliases as Raw Front sounds: each alias's first WAV as `content/sounds/<alias>.wav`, further ones as
+// CoD2 sound aliases as Raw Front sounds: each alias's first WAV or MP3 (mp3.js) as `content/sounds/<alias>.wav`, further ones as
 // `<alias>_2.wav`…, each one channel of 16 bits baked at the alias's middle volume; and the module
 // `sounds/aliases.shared.luau`, each alias's sounds and its volume and pitch ranges, for a mod to play one as CoD2 did,
 // written from the converter's own `content/sounds/aliases.json`, which keeps the aliases between runs and is never
@@ -9,6 +9,7 @@ import { assetName } from './names.js'
 import { luau } from './luau.js'
 import { toThousandth } from './numbers.js'
 import { recording } from './sources.js'
+import { decodeMp3 } from './mp3.js'
 
 const MODULE_HEAD = `-- Written by cod2-server's rawfrontexport: each CoD2 sound alias converted, its sounds, which one plays picked at
 -- random, and the ranges CoD2 picks its volume and pitch from. Each sound is baked at the middle of its volume range.
@@ -25,9 +26,10 @@ export function convertSound(alias, aliases, search, content) {
   const files = []
   const sounds = []
   for (const entry of entries) {
-    const wav = search.read(entry.file)
-    const samples = wav && monoSamples(wav)
-    if (!samples) return { why: `${alias}: ${entry.file} ${wav ? 'is not a PCM WAV' : 'is missing'}` }
+    const bytes = search.read(entry.file)
+    const isMp3 = /\.mp3$/i.test(entry.file)
+    const samples = bytes && (isMp3 ? decodeMp3(bytes) : monoSamples(bytes))
+    if (!samples) return { why: `${alias}: ${entry.file} ${bytes ? `is not ${isMp3 ? 'an MP3' : 'a PCM WAV'}` : 'is missing'}` }
     const stem = sounds.length ? `${name}_${sounds.length + 1}` : name
     const path = join(content, 'sounds', `${stem}.wav`)
     writeWav(path, samples.rate, samples.values, (entry.volMin + entry.volMax) / 2)

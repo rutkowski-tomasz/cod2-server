@@ -12,6 +12,7 @@ import { handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
 import { isMelee, aims, itemOf, whyLeftOut } from './item.js'
 import { convertWeaponSounds } from './weapon-sounds.js'
+import { convertWeaponEffects } from './weapon-effects.js'
 import { convertImage } from './image.js'
 import { luauModule } from './luau.js'
 
@@ -105,11 +106,11 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
   }
 }
 
-// Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds (weapon-sounds.js) and
-// icons, and its item file `<mod>/weapons/<name>/<name>.item.luau`. `sounds` keeps the aliases converted, shared by
-// the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
+// Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds (weapon-sounds.js),
+// effects and projectile (weapon-effects.js) and icons, and its item file `<mod>/weapons/<name>/<name>.item.luau`.
+// `sounds` and `effects` keep the aliases and effects converted, shared by the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
 // converted says why in its warnings, and what an earlier run wrote of it is removed, so no item names a weapon gone.
-export function convertWeapon(weapon, search, paths, { tools, turn, sounds }) {
+export function convertWeapon(weapon, search, paths, { tools, turn, sounds, effects = new Map() }) {
   const name = weaponName(weapon)
   const leftOut = (why) => {
     for (const folder of [paths.content, paths.mod]) rmSync(join(folder, 'weapons', name), { recursive: true, force: true })
@@ -119,6 +120,8 @@ export function convertWeapon(weapon, search, paths, { tools, turn, sounds }) {
   if (!file) return leftOut(`no weapon file weapons/mp/${weapon}`)
   const why = whyLeftOut(file)
   if (why) return leftOut(why)
+  const fired = convertWeaponEffects(file, name, { search, content: paths.content, run: { effects, sounds } })
+  if (fired.why) return leftOut(fired.why)
   let model
   try {
     model = convertWeaponModel(weapon, file, search, paths, { tools, turn })
@@ -128,14 +131,15 @@ export function convertWeapon(weapon, search, paths, { tools, turn, sounds }) {
   const { clips, lengths } = model
   const warnings = model.skipped.map((skipped) => `${skipped}, not drawn`)
   const heard = convertWeaponSounds(file, model, { search, content: paths.content, sounds })
-  const files = [...heard.files]
-  warnings.push(...heard.warnings)
-  for (const icon of new Set([file.hudIcon, file.killIcon].filter(Boolean))) {
-    const image = convertImage(icon, search, paths.content)
+  const files = [...heard.files, ...fired.files]
+  warnings.push(...heard.warnings, ...fired.warnings)
+  // Its kill icon as kill_<weapon>, the name Raw Front's kill feed draws (stock's weapons/icons.shared.luau).
+  for (const [icon, as] of [[file.hudIcon], [file.killIcon, `kill_${name}`]].filter(([icon]) => icon)) {
+    const image = convertImage(icon, search, paths.content, as)
     if (image.why) warnings.push(image.why)
     else files.push(image.file)
   }
-  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange })
+  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange, effects: fired.effects, projectile: fired.projectile })
   warnings.push(...itemWarnings)
   const itemPath = join(paths.mod, 'weapons', name, `${name}.item.luau`)
   mkdirSync(dirname(itemPath), { recursive: true })
