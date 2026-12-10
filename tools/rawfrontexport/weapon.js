@@ -155,15 +155,19 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
 // A turret's model, the xmodel `xmodel` a script places it as (nL's browning.gsc sets weapon_30cal on its
 // 30cal_stand_mp), as the static `<content>/weapons/<name>/<name>.gltf`: the mod places it and turns it with its
 // gunner, who holds its item out of sight, so the item names it but never draws it. Its `muzzle` marker is at
-// tag_flash, and its `grip` at its origin, the pivot it turns on, as an item's model needs one. Gives the files written
-// and the materials skipped; throws on a missing model or one that draws nothing.
+// tag_flash; its `grip` at its origin, the pivot it turns on, and its `handguard` at tag_butt, or the
+// origin without, as Raw Front loads no weapon without both. Gives the files written and the materials skipped; throws
+// on a missing model or one that draws nothing.
 export function convertTurretModel(name, xmodel, search, content) {
   const rig = readRig([xmodelPath(xmodel)], search)
   if (!rig) throw new Error(`its model ${xmodel} is missing`)
   const pose = poseAt(rig.bones, null, 0)
-  const flash = rig.bones.findIndex((bone) => bone.name === 'tag_flash')
-  const markers = [{ name: 'grip' }]
-  if (flash >= 0) markers.push({ name: 'muzzle', translation: modelPoint(pose[flash].translation), rotation: modelQuaternion(pose[flash].rotation) })
+  const tag = (name) => {
+    const bone = rig.bones.findIndex((each) => each.name === name)
+    return bone < 0 ? null : { translation: modelPoint(pose[bone].translation), rotation: modelQuaternion(pose[bone].rotation) }
+  }
+  const markers = [{ name: 'grip' }, { name: 'handguard', ...tag('tag_butt') }]
+  if (tag('tag_flash')) markers.push({ name: 'muzzle', ...tag('tag_flash') })
   const folder = join(content, 'weapons', name)
   rmSync(folder, { recursive: true, force: true })
   const written = writeStaticSurfaces(rig.surfaces, join(folder, `${name}.gltf`), search, markers)
