@@ -1,0 +1,37 @@
+# before: the converter at origin/master; after: this PR's. Each converted with:
+#   node tools/rawfrontexport/rawfrontexport.js map <map> --out <mod>
+#   rawfront-tools import content --out nl-infected   (in <mod>, whose .rawfront-build is 0.17)
+# <map>_before / <map>_after: rawfront-tools screenshot, run in <mod>; <map>_mapview: CoD2's lightmaps by mapview.
+
+mp_anonymous_before, mp_anonymous_after: rawfront-tools screenshot nl-infected/maps/mp_anonymous/mp_anonymous.map --pos 0,1.803,5.08 --yaw 180 --pitch -5 --no-band
+mp_anonymous_mapview: node tools/mapview/mapview.js render mp_anonymous --pos 0.0,-200.0,71.0 --angles 5,90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_bhouse_before, mp_bhouse_after: rawfront-tools screenshot nl-infected/maps/mp_bhouse/mp_bhouse.map --pos 0,8.102,1.626 --yaw 90 --pitch -5 --no-band
+mp_bhouse_mapview: node tools/mapview/mapview.js render mp_bhouse --pos 0.0,-64.0,319.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_box_before, mp_box_after: rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 3.251,1.803,-15.646 --yaw 0 --pitch -5 --no-band
+mp_box_mapview: node tools/mapview/mapview.js render mp_box --pos 128.0,616.0,71.0 --angles 5,-90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_cake_before, mp_cake_after: rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos -0.61,3.632,0 --yaw -90 --pitch -5 --no-band
+mp_cake_mapview: node tools/mapview/mapview.js render mp_cake --pos -24.0,0.0,143.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_castleofgrass_before, mp_castleofgrass_after: rawfront-tools screenshot nl-infected/maps/mp_castleofgrass/mp_castleofgrass.map --pos 5.486,4.038,-17.272 --yaw 0 --pitch -5 --no-band
+mp_castleofgrass_mapview: node tools/mapview/mapview.js render mp_castleofgrass --pos 216.0,680.0,159.0 --angles 5,-90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_cd_before, mp_cd_after: rawfront-tools screenshot nl-infected/maps/mp_cd/mp_cd.map --pos 0.406,1.6,5.893 --yaw 180 --pitch -5 --no-band
+mp_cd_mapview: node tools/mapview/mapview.js render mp_cd --pos 16.0,-232.0,63.0 --angles 5,90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_eden_before, mp_eden_after: rawfront-tools screenshot nl-infected/maps/mp_eden/mp_eden.map --pos 4.775,-4.496,5.842 --yaw 90 --pitch -5 --no-band
+mp_eden_mapview: node tools/mapview/mapview.js render mp_eden --pos 188.0,-230.0,-177.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_kondom_before, mp_kondom_after: rawfront-tools screenshot nl-infected/maps/mp_kondom/mp_kondom.map --pos 8.941,1.194,-16.256 --yaw -90 --pitch -5 --no-band
+mp_kondom_mapview: node tools/mapview/mapview.js render mp_kondom --pos 352.0,640.0,47.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_manhattan_before, mp_manhattan_after: rawfront-tools screenshot nl-infected/maps/mp_manhattan/mp_manhattan.map --pos 6.502,1.803,3.251 --yaw -90 --pitch -5 --no-band
+mp_manhattan_mapview: node tools/mapview/mapview.js render mp_manhattan --pos 256.0,-128.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_newcastle_before, mp_newcastle_after: rawfront-tools screenshot nl-infected/maps/mp_newcastle/mp_newcastle.map --pos 7.518,3.632,-3.861 --yaw -90 --pitch -5 --no-band
+mp_newcastle_mapview: node tools/mapview/mapview.js render mp_newcastle --pos 296.0,152.0,143.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_skyscraper_before, mp_skyscraper_after: rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos -12.192,1.6,12.192 --yaw 90 --pitch -5 --no-band
+mp_skyscraper_mapview: node tools/mapview/mapview.js render mp_skyscraper --pos -480.0,-480.0,63.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_tank_before, mp_tank_after: rawfront-tools screenshot nl-infected/maps/mp_tank/mp_tank.map --pos 19.101,1.803,-16.053 --yaw -90 --pitch -5 --no-band
+mp_tank_mapview: node tools/mapview/mapview.js render mp_tank --pos 752.0,632.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_throne_before, mp_throne_after: rawfront-tools screenshot nl-infected/maps/mp_throne/mp_throne.map --pos -5.69,-1.651,-12.395 --yaw 90.00000250448 --pitch -5 --no-band
+mp_throne_mapview: node tools/mapview/mapview.js render mp_throne --pos -224.0,488.0,-65.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_vegashi_before, mp_vegashi_after: rawfront-tools screenshot nl-infected/maps/mp_vegashi/mp_vegashi.map --pos 0.61,-0.026,-1.422 --yaw -90 --pitch -5 --no-band
+mp_vegashi_mapview: node tools/mapview/mapview.js render mp_vegashi --pos 24.0,56.0,-1.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+
+# mp_corals and mp_ftl, which failed to import before (a shape of 2 faces), import with this PR:
+node tools/rawfrontexport/rawfrontexport.js map mp_corals --out <mod>; node tools/rawfrontexport/rawfrontexport.js map mp_ftl --out <mod>
+rawfront-tools import content --out nl-infected   # writes nl-infected/maps/mp_corals/mp_corals.map and mp_ftl.map
