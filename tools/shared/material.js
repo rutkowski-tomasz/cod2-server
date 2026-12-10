@@ -9,6 +9,11 @@ const cstr = (b, o) => {
   return b.toString('latin1', o, e)
 }
 
+// Where a material's first state bits keep its cull mode, two bits (GFXS0_CULL_*), and the mode that culls nothing, as
+// stock's foliage, barbed wire and nL's sig_mp, whose triangles face both ways.
+const CULL_SHIFT = 14
+const CULL_NONE = 1
+
 export function parseMaterial(buf) {
   if (buf.length < 0x50) return null
   const name = cstr(buf, buf.readUInt32LE(0x00))
@@ -26,6 +31,7 @@ export function parseMaterial(buf) {
     atlasRows: buf[0x0f] || 1,
     blend: techset.includes('distortion') ? 'distortion' : techset.includes('_add') ? 'add' : techset.includes('multiply') ? 'multiply' : 'blend',
     feather: techset.includes('zfeather'),
+    isTwoSided: ((buf.readUInt32LE(0x2c) >> CULL_SHIFT) & 3) === CULL_NONE,
   }
 }
 

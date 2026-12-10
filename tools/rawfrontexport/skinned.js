@@ -27,13 +27,20 @@ export function withLocalNormals(rig) {
 }
 
 // `attached`'s bones hung by their roots from `rig`'s bone `attachTo`, as a gun hangs from the hands' tag_weapon, and
-// both rigs' surfaces (withLocalNormals') bound to them.
+// both rigs' surfaces (withLocalNormals') bound to them. A bone of `attached` named as one of `rig`'s is that bone, as
+// modelview joins them (mapview/skin.js attachSkinned): saw_mp's gun brings its own tag_view, tag_torso and tag_weapon.
+// The joined rig's bones from `rig`'s on are `attached`'s own.
 export function joinRigs(rig, attached, attachTo) {
-  const first = rig.bones.length
+  const bones = [...rig.bones]
   const at = rig.bones.findIndex((b) => b.name === attachTo)
+  const index = []
+  for (const bone of attached.bones) {
+    const same = rig.bones.findIndex((b) => b.name === bone.name)
+    index.push(same >= 0 ? same : bones.push({ ...bone, parent: bone.parent < 0 ? at : index[bone.parent] }) - 1)
+  }
   return {
-    bones: [...rig.bones, ...attached.bones.map((b) => ({ ...b, parent: b.parent < 0 ? at : b.parent + first }))],
-    surfaces: [...rig.surfaces, ...attached.surfaces.map((s) => ({ ...s, skinIndices: s.skinIndices.map((i) => i + first) }))],
+    bones,
+    surfaces: [...rig.surfaces, ...attached.surfaces.map((s) => ({ ...s, skinIndices: s.skinIndices.map((i) => index[i]) }))],
   }
 }
 
@@ -42,8 +49,8 @@ export function joinRigs(rig, attached, attachTo) {
 // - the joints are the bones some vertex follows, their parents, and those `keep` names; every one rests and is bound
 //   at the first frame of `bindAnim`, or where the rig puts it without one. Each vertex is bound where its bones put
 //   it there, as the game skins it: the average of its place from each bone, by weight;
-// - a surface whose vertices all follow one bone that `rigid` names hangs from its joint as a mesh of its own, as a
-//   weapon's part does; the rest are skinned;
+// - a surface whose vertices follow only bones `rigid` names hangs from their joints as meshes of their own, as a
+//   weapon's parts do, each triangle from the bone its corners follow most (rigidPieces); the rest are skinned;
 // - `markers` are empty nodes, each `{ name, bone, translation, rotation }` from its bone in CoD's inches, hung from
 //   the joint nearest above it, as it lies at the bind;
 // - each of `clips`, `{ name, anim, view }`, is an animation; `view` holds the first bone at that turn and place
@@ -76,11 +83,10 @@ export function writeSkinned(path, { bones, surfaces, markers = [], clips = [], 
       if (drawn.skip !== 'tool') skipped.add(`${material}: ${drawn.why ?? drawn.skip}`)
       continue
     }
-    const gltfMaterial = gltf.material({ ...drawn, doubleSided: drawn.alpha !== 'OPAQUE' })
-    const [held, bent] = partition(group, (s) => s.bone >= 0 && rigid.includes(bones[s.skinIndices[0]].name))
-    for (const [bone, surfacesOfBone] of Map.groupBy(held, (s) => s.skinIndices[0])) {
-      const local = surfacesOfBone.map((s) => ({ ...s, positions: s.bonePositions.filter((_, k) => k % 12 < 3), normals: s.localNormals }))
-      const mesh = gltf.mesh(`${material}_${bones[bone].name}`, [{ ...merge(local), material: gltfMaterial }])
+    const gltfMaterial = gltf.material(drawn)
+    const [held, bent] = partition(group, (s) => weightedBones(s).every((bone) => rigid.includes(bones[bone].name)))
+    for (const [bone, pieces] of Map.groupBy(held.flatMap((s) => rigidPieces(s, bind)), (piece) => piece.bone)) {
+      const mesh = gltf.mesh(`${material}_${bones[bone].name}`, [{ ...merge(pieces), material: gltfMaterial }])
       if (mesh !== null) children.get(bone).push(gltf.node({ name: `${material}_${bones[bone].name}`, mesh }, { root: false }))
     }
     const posed = bent.map((s) => bound(s, bind, joint))
@@ -134,20 +140,66 @@ function bound(s, bind, joint) {
   const positions = []
   const normals = []
   for (let v = 0; v < s.positions.length / 3; v++) {
-    const at = [0, 0, 0]
-    let total = 0
-    for (let slot = v * 4; slot < v * 4 + 4; slot++) {
-      const weight = s.skinWeights[slot]
-      if (!(weight > 0)) continue
-      const pose = bind[s.skinIndices[slot]]
-      const from = add(rotate(pose.rotation, s.bonePositions.slice(slot * 3, slot * 3 + 3)), pose.translation)
-      for (let k = 0; k < 3; k++) at[k] += from[k] * weight
-      total += weight
-    }
-    positions.push(...at.map((x) => x / (total || 1)))
-    normals.push(...rotate(bind[s.skinIndices[v * 4]].rotation, s.localNormals.slice(v * 3, v * 3 + 3)))
+    positions.push(...boundPosition(s, v, bind))
+    normals.push(...boundNormal(s, v, bind))
   }
   return { ...s, positions, normals, skinIndices: s.skinIndices.map((bone) => joint.get(bone) ?? 0) }
+}
+
+// Where the pose `bind` puts vertex `v` of surface `s`: the average of its place from each of its bones, by weight.
+function boundPosition(s, v, bind) {
+  const at = [0, 0, 0]
+  let total = 0
+  for (let slot = v * 4; slot < v * 4 + 4; slot++) {
+    const weight = s.skinWeights[slot]
+    if (!(weight > 0)) continue
+    const pose = bind[s.skinIndices[slot]]
+    const from = add(rotate(pose.rotation, s.bonePositions.slice(slot * 3, slot * 3 + 3)), pose.translation)
+    for (let k = 0; k < 3; k++) at[k] += from[k] * weight
+    total += weight
+  }
+  return at.map((x) => x / (total || 1))
+}
+
+// Vertex `v`'s normal of surface `s` at the pose `bind`, turned with its first bone.
+const boundNormal = (s, v, bind) => rotate(bind[s.skinIndices[v * 4]].rotation, s.localNormals.slice(v * 3, v * 3 + 3))
+
+// The bones surface `s`'s vertices follow.
+function weightedBones(s) {
+  const weighted = new Set()
+  s.skinIndices.forEach((bone, slot) => { if (s.skinWeights[slot] > 0) weighted.add(bone) })
+  return [...weighted]
+}
+
+// Surface `s` as pieces hanging from its bones, `{ bone, positions, normals, uvs, indices }`, each triangle in the
+// piece of the bone its corners follow most, its corners where the pose `bind` puts them, from that bone. A piece
+// moves with its bone alone: barrett_mp's bolt and magazine share a surface, each vertex on one of them, and a
+// minigun barrel's few triangles that bend between two bones keep their bind shape.
+export function rigidPieces(s, bind) {
+  const pieces = new Map()
+  for (let t = 0; t < s.indices.length; t += 3) {
+    const corners = s.indices.slice(t, t + 3)
+    const weights = new Map()
+    for (const v of corners) {
+      for (let slot = v * 4; slot < v * 4 + 4; slot++) {
+        if (s.skinWeights[slot] > 0) weights.set(s.skinIndices[slot], (weights.get(s.skinIndices[slot]) ?? 0) + s.skinWeights[slot])
+      }
+    }
+    const bone = [...weights].reduce((most, entry) => (entry[1] > most[1] ? entry : most))[0]
+    if (!pieces.has(bone)) pieces.set(bone, { bone, positions: [], normals: [], uvs: [], indices: [], corner: new Map() })
+    const piece = pieces.get(bone)
+    const back = invert(bind[bone])
+    for (const v of corners) {
+      if (!piece.corner.has(v)) {
+        piece.corner.set(v, piece.positions.length / 3)
+        piece.positions.push(...add(rotate(back.rotation, boundPosition(s, v, bind)), back.translation))
+        piece.normals.push(...rotate(back.rotation, boundNormal(s, v, bind)))
+        piece.uvs.push(...s.uvs.slice(v * 2, v * 2 + 2))
+      }
+      piece.indices.push(piece.corner.get(v))
+    }
+  }
+  return [...pieces.values()].map(({ corner, ...piece }) => piece)
 }
 
 // `list` split by `test`: those it holds for, then the rest.

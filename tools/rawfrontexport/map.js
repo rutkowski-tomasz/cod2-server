@@ -137,8 +137,9 @@ function drawMeshes(model, gltf, map) {
     const geometry = soupGeometry(soups, map.bsp.vertex)
     // An unlit surface, or any on a map without lightmaps, shows its image as it is, as CoD2 draws it fullbright.
     const unlit = look.unlit || map.ambient === FULLBRIGHT
+    // A map's surfaces stay one-sided, see-through and two-sided ones too: `look`'s rule is a model's, not checked on maps.
     const glow = glowOf(look.reference, unlit ? FULLBRIGHT : map.ambient)
-    const mesh = gltf.mesh(material, [{ ...(layer === 'lifted' ? lift(geometry, LAYER_LIFT) : geometry), material: gltf.material({ ...look, unlit, glow }) }])
+    const mesh = gltf.mesh(material, [{ ...(layer === 'lifted' ? lift(geometry, LAYER_LIFT) : geometry), material: gltf.material({ ...look, unlit, glow, doubleSided: false }) }])
     if (mesh === null) continue
     gltf.node({ name: material, mesh, extras: { solid: false } })
     map.drawn.add(material)
