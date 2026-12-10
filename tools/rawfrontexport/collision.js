@@ -87,18 +87,30 @@ export function shape(polygons, materialOf, extra) {
   return { kind: 'shape', position: middle, corners, ...(material && { material }), ...extra, faces }
 }
 
-// Patch triangles as shapes of at most 256 triangles, split evenly, so none has fewer than four but where the map has
-// fewer in all: two or three triangles then take their back faces too, which stop nothing more, as Raw Front's
-// collision meets both sides of a face.
+// Patch triangles as shapes of at most 256 triangles, split evenly, so none has fewer than the four faces and four
+// corners Raw Front takes but where the map has fewer in all: two or three triangles then take their back faces too,
+// which stop nothing more, as Raw Front's collision meets both sides of a face; one is first cut in two at the middle
+// of its longest edge, for a fourth corner.
 export function patchShapes(triangles) {
   const count = Math.ceil(triangles.length / PATCH_TRIANGLES_PER_SHAPE)
   const shapes = []
   for (let k = 0; k < count; k++) {
     const piece = triangles.slice(Math.floor((k * triangles.length) / count), Math.floor(((k + 1) * triangles.length) / count))
-    shapes.push(triangleShape(piece.length < LEAST_FACES ? piece.flatMap((points) => [points, [...points].reverse()]) : piece))
+    const few = piece.length === 1 ? halves(piece[0]) : piece
+    shapes.push(triangleShape(few.length < LEAST_FACES ? few.flatMap((points) => [points, [...points].reverse()]) : few))
   }
   return shapes
 }
+
+// A triangle cut in two at the middle of its longest edge.
+function halves(points) {
+  const edge = [0, 1, 2].reduce((longest, k) => (length(points, k) > length(points, longest) ? k : longest), 0)
+  const [a, b, c] = [points[edge], points[(edge + 1) % 3], points[(edge + 2) % 3]]
+  const middle = a.map((part, axis) => (part + b[axis]) / 2)
+  return [[a, middle, c], [middle, b, c]]
+}
+
+const length = (points, k) => Math.hypot(...points[k].map((part, axis) => part - points[(k + 1) % 3][axis]))
 
 // Patch triangles as one shape of tools/no_mantle stopping everything, as CoD2's patches stop all and are never
 // mantled.

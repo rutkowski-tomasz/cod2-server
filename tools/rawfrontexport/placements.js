@@ -24,7 +24,9 @@ const KINDS = [
 
 // Writes `<mod>/maps/<map>/placements.server.luau` for each map of `libraryMaps` that `convertedMaps` names, empty for
 // a map with no rows, so `require("placements")` finds one on every map; and `<mod>/rotation.server.luau`. A map not
-// among them is skipped, its rotation row too, so the mod never picks a map it lacks, with one warning naming its rows.
+// among them is skipped, its rotation row too, so the mod never picks a map it lacks: one warning names the maps not
+// converted and counts their rows, one for each map not in the library names its rows, and one for each of
+// `convertedMaps` not in the library.
 export function convertPlacements(folder, { mod }, libraryMaps, convertedMaps = libraryMaps) {
   const library = new Set(libraryMaps)
   const converted = new Set(convertedMaps)
@@ -62,10 +64,15 @@ export function convertPlacements(folder, { mod }, libraryMaps, convertedMaps = 
     }
     maps.push({ map: row.map, name: row.name, is_in_turn: row.turn === '1', min_player_count: +row.minPlayers, max_player_count: +row.maxPlayers })
   }
-  for (const [map, counts] of skipped) {
-    const rows = [...counts].map(([what, count]) => `${count} ${what}`).join(', ')
-    warnings.push(`${map}: ${library.has(map) ? 'not converted' : 'not in the library'}, its rows skipped (${rows})`)
+  const rowsOf = (counts) => [...counts].map(([what, count]) => `${count} ${what}`).join(', ')
+  const notConverted = [...skipped.keys()].filter((map) => library.has(map)).sort()
+  for (const [map, counts] of skipped) if (!library.has(map)) warnings.push(`${map}: not in the library, its rows skipped (${rowsOf(counts)})`)
+  if (notConverted.length) {
+    const total = new Map()
+    for (const map of notConverted) for (const [what, count] of skipped.get(map)) total.set(what, (total.get(what) ?? 0) + count)
+    warnings.push(`${notConverted.length} map${notConverted.length === 1 ? '' : 's'} not converted, ${notConverted.length === 1 ? 'its' : 'their'} rows skipped (${rowsOf(total)}): ${notConverted.join(', ')}`)
   }
+  for (const map of converted) if (!library.has(map)) warnings.push(`${map}: not in the library, so not written`)
 
   const files = []
   for (const map of [...library].filter(hasMap).sort()) {

@@ -48,6 +48,12 @@ test('a patch of two triangles is one shape of four faces, each triangle both wa
   assert.equal(shapes[0].solid, 'all')
 })
 
+test('a patch of one triangle is cut in two at its longest edge, each half both ways: four faces, four corners', () => {
+  const [shape] = patchShapes(patch(1))
+  assert.equal(shape.faces.length, 4)
+  assert.equal(shape.corners.length, 4)
+})
+
 test('patch triangles split evenly, 256 at most a shape, none under four', () => {
   assert.deepEqual(patchShapes(patch(258)).map((shape) => shape.faces.length), [129, 129])
   assert.deepEqual(patchShapes(patch(256)).map((shape) => shape.faces.length), [256])

@@ -22,7 +22,6 @@ const SUN_LIGHT_SCALE = 2.1 / 1.2
 const DEFAULT_SUN = { direction: [-50, 40, 0], light: 1.2, color: [1, 1, 1] }
 // CoD2's night skies, dimmed; every other sky is a day's.
 const NIGHT_SKIES = /^(sky_black|creep_nightsky|sky_spooky_lf|sky_space)$/
-export const isNightSky = (material) => NIGHT_SKIES.test(material)
 const NIGHT_BRIGHTNESS = 0.25
 
 // Writes the sky of the map `name`: `sky`, its sky material and that material's image, or none, under `worldspawn`'s
@@ -34,9 +33,10 @@ export function writeMapSky({ name, worldspawn, sky, search, content, mod }) {
   const cube = iwi && decodeIwi(iwi)
   const faces = cube?.faces?.map((rgba) => ({ width: cube.width, height: cube.height, rgba }))
   if (sky && !faces) warnings.push(`sky ${sky.material}: its image ${sky.image} is missing or not a cube, the flat sky instead`)
-  const light = worldspawn.sunlight ? +worldspawn.sunlight : DEFAULT_SUN.light
+  // The sun is `sunlight` less `ambient`, as cod2rad lights it.
+  const light = Math.max(0, (worldspawn.sunlight ? +worldspawn.sunlight : DEFAULT_SUN.light) - +(worldspawn.ambient ?? 0))
   const color = worldspawn.suncolor ? parseVec(worldspawn.suncolor) : DEFAULT_SUN.color
-  const isNight = isNightSky(sky?.material ?? '')
+  const isNight = NIGHT_SKIES.test(sky?.material ?? '')
   const skyFile = { time_of_day: isNight ? 'night' : 'day', sun_light: color.map((c) => toThousandth(c * light * SUN_LIGHT_SCALE)) }
   if (isNight) skyFile.brightness = NIGHT_BRIGHTNESS
   // The sky is built twice: in the mod's skies/, where the import's check of the map's file looks for it, and in the

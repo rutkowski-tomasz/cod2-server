@@ -5,6 +5,7 @@ import { parseMaterial } from '../shared/material.js'
 import { decodeIwi } from '../shared/iwi.js'
 import { encodePng } from '../shared/png.js'
 import { uniqueName } from './names.js'
+import { REFERENCE_SHARE, luma } from './light.js'
 
 // Where an alpha-tested image is cut, as mapview cuts it.
 const ALPHA_CUTOFF = 0.4
@@ -15,8 +16,9 @@ const TOOL = /^(caulk|clip|nodraw|hint|skip|trigger|portal|lightgrid|ladder|mant
 // Gives `material(name)`: what the material `name` is, read without writing anything — `{ skip, why }` for one not
 // drawn: a tool, the sky (with its `image`), a decal, a blend glTF cannot say or a missing material; else its
 // `image`, `isWater` and `isBlend`, whether it blends over what is behind it. And `look(name)`: how to draw it in a
-// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour, whether it is unlit and, but for
-// a blend, its image's `mean` colour, sRGB-encoded — or `{ skip, why }`, its image missing too. Also the files written.
+// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour, whether it is unlit and its
+// image's `reference` brightness for its glow (`referencesOf`) — or `{ skip, why }`, its image missing too. Also the
+// files written.
 export function materials(search, folder) {
   const read = new Map()
   const drawn = new Map()
@@ -51,13 +53,14 @@ export function materials(search, folder) {
     const { techset, isWater, isBlend } = described
     const image = writeImage(described.image)
     if (!image) return { skip: 'missing', why: `its image ${described.image} is missing` }
-    if (isWater) return { name, image: image.file, alpha: 'BLEND', color: [1, 1, 1, WATER_OPACITY] }
-    if (isBlend) return { name, image: image.file, alpha: 'BLEND' }
+    const blended = { name, image: image.file, alpha: 'BLEND', reference: image.reference.blended }
+    if (isWater) return { ...blended, color: [1, 1, 1, WATER_OPACITY] }
+    if (isBlend) return blended
     // A replace techset draws opaque whatever its image's alpha, as mapview does.
     const cut = techset.includes('alphatest') || (image.hasAlpha && !/(^|_)replace(_|$)/.test(techset))
     const unlit = techset.startsWith('unlit')
-    const look = { name, image: image.file, unlit, mean: image.mean }
-    return cut ? { ...look, alpha: 'MASK', cutoff: ALPHA_CUTOFF } : { ...look, alpha: 'OPAQUE' }
+    const look = { name, image: image.file, unlit }
+    return cut ? { ...look, alpha: 'MASK', cutoff: ALPHA_CUTOFF, reference: image.reference.cut } : { ...look, alpha: 'OPAQUE', reference: image.reference.opaque }
   }
   function writeImage(image) {
     if (!written.has(image)) {
@@ -65,7 +68,7 @@ export function materials(search, folder) {
       const decoded = writeIwiPng(search, image, join(folder, `${name}.png`))
       if (decoded) files.push(join(folder, `${name}.png`))
       else taken.delete(name)
-      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba), mean: meanColour(decoded.rgba) })
+      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba), reference: referencesOf(decoded.rgba) })
     }
     return written.get(image)
   }
@@ -82,11 +85,29 @@ export function writeIwiPng(search, image, path) {
   return decoded
 }
 
-// The mean of an image's red, green and blue, each 0 to 1 as stored, sRGB-encoded.
-function meanColour(rgba) {
-  const sum = [0, 0, 0]
-  for (let i = 0; i < rgba.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += rgba[i + c]
-  return sum.map((part) => part / (rgba.length / 4) / 255)
+// The brightness of an image's REFERENCE_SHARE texel (0 to 1, sRGB-encoded), as each way of drawing it shows its
+// texels: `opaque` all of them, `cut` those its alpha keeps at ALPHA_CUTOFF, `blended` each as much as its alpha.
+export function referencesOf(rgba) {
+  const counts = { opaque: new Float64Array(256), cut: new Float64Array(256), blended: new Float64Array(256) }
+  for (let i = 0; i < rgba.length; i += 4) {
+    const brightness = Math.round(luma([rgba[i], rgba[i + 1], rgba[i + 2]]))
+    const alpha = rgba[i + 3] / 255
+    counts.opaque[brightness] += 1
+    if (alpha >= ALPHA_CUTOFF) counts.cut[brightness] += 1
+    counts.blended[brightness] += alpha
+  }
+  return Object.fromEntries(Object.entries(counts).map(([way, count]) => [way, shareAt(count, REFERENCE_SHARE)]))
+}
+
+// The brightness, 0 to 1, that `share` of the texels counted by brightness in `count` are at or below.
+function shareAt(count, share) {
+  const total = count.reduce((sum, part) => sum + part, 0)
+  let below = 0
+  for (let brightness = 0; brightness < 256; brightness++) {
+    below += count[brightness]
+    if (total > 0 && below >= share * total) return brightness / 255
+  }
+  return 0
 }
 
 function hasAlpha(rgba) {
