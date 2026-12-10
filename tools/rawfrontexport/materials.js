@@ -15,8 +15,8 @@ const TOOL = /^(caulk|clip|nodraw|hint|skip|trigger|portal|lightgrid|ladder|mant
 // Gives `material(name)`: what the material `name` is, read without writing anything — `{ skip, why }` for one not
 // drawn: a tool, the sky (with its `image`), a decal, a blend glTF cannot say or a missing material; else its
 // `image`, `isWater` and `isBlend`, whether it blends over what is behind it. And `look(name)`: how to draw it in a
-// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour and whether it is unlit — or
-// `{ skip, why }`, its image missing too. Also the files written.
+// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour, whether it is unlit and, but for
+// a blend, its image's `mean` colour, sRGB-encoded — or `{ skip, why }`, its image missing too. Also the files written.
 export function materials(search, folder) {
   const read = new Map()
   const drawn = new Map()
@@ -56,7 +56,8 @@ export function materials(search, folder) {
     // A replace techset draws opaque whatever its image's alpha, as mapview does.
     const cut = techset.includes('alphatest') || (image.hasAlpha && !/(^|_)replace(_|$)/.test(techset))
     const unlit = techset.startsWith('unlit')
-    return cut ? { name, image: image.file, alpha: 'MASK', cutoff: ALPHA_CUTOFF, unlit } : { name, image: image.file, alpha: 'OPAQUE', unlit }
+    const look = { name, image: image.file, unlit, mean: image.mean }
+    return cut ? { ...look, alpha: 'MASK', cutoff: ALPHA_CUTOFF } : { ...look, alpha: 'OPAQUE' }
   }
   function writeImage(image) {
     if (!written.has(image)) {
@@ -64,7 +65,7 @@ export function materials(search, folder) {
       const decoded = writeIwiPng(search, image, join(folder, `${name}.png`))
       if (decoded) files.push(join(folder, `${name}.png`))
       else taken.delete(name)
-      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba) })
+      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba), mean: meanColour(decoded.rgba) })
     }
     return written.get(image)
   }
@@ -79,6 +80,13 @@ export function writeIwiPng(search, image, path) {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, encodePng(decoded.width, decoded.height, decoded.rgba))
   return decoded
+}
+
+// The mean of an image's red, green and blue, each 0 to 1 as stored, sRGB-encoded.
+function meanColour(rgba) {
+  const sum = [0, 0, 0]
+  for (let i = 0; i < rgba.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += rgba[i + c]
+  return sum.map((part) => part / (rgba.length / 4) / 255)
 }
 
 function hasAlpha(rgba) {

@@ -51,12 +51,13 @@ export class Gltf {
   }
 
   // `alpha` is OPAQUE, MASK (cut at `cutoff`) or BLEND; `color` multiplies the image, its alpha too; an `unlit`
-  // material glows its image, unlit by anything.
-  material({ name, image, alpha = 'OPAQUE', cutoff = 0.5, color = [1, 1, 1, 1], unlit = false, doubleSided = false, extras }) {
+  // material glows its image, unlit by anything; a lit one glows it by `glow`, [r, g, b], on top of its light.
+  material({ name, image, alpha = 'OPAQUE', cutoff = 0.5, color = [1, 1, 1, 1], unlit = false, glow, doubleSided = false, extras }) {
     const pbr = { baseColorFactor: unlit ? [0, 0, 0, color[3]] : color, metallicFactor: 0, roughnessFactor: 1 }
     if (image) pbr.baseColorTexture = { index: this.texture(image) }
     const material = { name, pbrMetallicRoughness: pbr }
-    if (unlit && image) Object.assign(material, { emissiveTexture: { index: this.texture(image) }, emissiveFactor: color.slice(0, 3) })
+    const emissive = unlit ? color.slice(0, 3) : glow
+    if (image && emissive?.some((part) => part > 0)) Object.assign(material, { emissiveTexture: { index: this.texture(image) }, emissiveFactor: emissive })
     if (alpha !== 'OPAQUE') material.alphaMode = alpha
     if (alpha === 'MASK') material.alphaCutoff = cutoff
     if (doubleSided) material.doubleSided = true

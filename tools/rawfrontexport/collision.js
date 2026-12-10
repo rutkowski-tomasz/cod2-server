@@ -16,6 +16,9 @@ const SURFACE_LADDER = 0x8
 const SURFACES = ['default', 'bark', 'brick', 'carpet', 'cloth', 'concrete', 'dirt', 'flesh', 'foliage', 'glass', 'grass', 'gravel', 'ice', 'metal', 'mud', 'paper', 'plaster', 'rock', 'sand', 'snow', 'water', 'wood', 'asphalt']
 // A brush that stops players is mantled over only within this many inches of a mantle_on or mantle_over brush.
 const MANTLE_REACH = 2
+const PATCH_TRIANGLES_PER_SHAPE = 256
+// The fewest faces Raw Front takes in a shape.
+const LEAST_FACES = 4
 
 export const contentsOf = (sides) => sides.reduce((all, side) => all | side.contents, 0)
 // What `contents` stops, of players, shots and projectiles, in that order.
@@ -84,9 +87,22 @@ export function shape(polygons, materialOf, extra) {
   return { kind: 'shape', position: middle, corners, ...(material && { material }), ...extra, faces }
 }
 
+// Patch triangles as shapes of at most 256 triangles, split evenly, so none has fewer than four but where the map has
+// fewer in all: two or three triangles then take their back faces too, which stop nothing more, as Raw Front's
+// collision meets both sides of a face.
+export function patchShapes(triangles) {
+  const count = Math.ceil(triangles.length / PATCH_TRIANGLES_PER_SHAPE)
+  const shapes = []
+  for (let k = 0; k < count; k++) {
+    const piece = triangles.slice(Math.floor((k * triangles.length) / count), Math.floor(((k + 1) * triangles.length) / count))
+    shapes.push(triangleShape(piece.length < LEAST_FACES ? piece.flatMap((points) => [points, [...points].reverse()]) : piece))
+  }
+  return shapes
+}
+
 // Patch triangles as one shape of tools/no_mantle stopping everything, as CoD2's patches stop all and are never
 // mantled.
-export function triangleShape(triangles) {
+function triangleShape(triangles) {
   return shape(triangles.map((points) => ({ points, normal: newell(points) })), () => 'tools/no_mantle', { solid: 'all' })
 }
 
