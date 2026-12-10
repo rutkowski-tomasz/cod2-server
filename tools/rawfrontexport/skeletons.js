@@ -17,14 +17,19 @@ export function handsSkeleton() {
   return joints
 }
 
-// A character's joints: the same in every CoD2 body (playerbody_*, the zombies'), its fingers numbered from 1.
-export function bodySkeleton() {
+// A character's joints, of a body with the joints `bones`: the same in every CoD2 body (playerbody_*, the zombies'),
+// its fingers numbered from 1. A hand with no wrist joint, its fingers hung from the elbow, as nL's zombie's and
+// zk_gho's left, is the wrist's twist joint, which sits a few centimetres short of the wrist, as Raw Front's import
+// refuses a body without a hand. CoD2 moves no such hand by its wrist, so a wrist turn now turns the twist joint's
+// skin alone, the fingers still on the elbow.
+export function bodySkeleton(bones) {
   const joints = { hips: 'pelvis', spine: 'j_spine2', chest: 'j_spine3', upper_chest: 'j_spine4', neck: 'j_neck', head: 'j_head' }
   for (const [side, cod] of SIDES) {
     joints[`shoulder_${side}`] = `j_clavicle_${cod}`
     joints[`upper_arm_${side}`] = `j_shoulder_${cod}`
     joints[`lower_arm_${side}`] = `j_elbow_${cod}`
-    joints[`hand_${side}`] = `j_wrist_${cod}`
+    const hasWrist = bones.includes(`j_wrist_${cod}`) || !bones.includes(`j_wristtwist_${cod}`)
+    joints[`hand_${side}`] = hasWrist ? `j_wrist_${cod}` : `j_wristtwist_${cod}`
     for (const [finger, codFinger] of FINGERS) for (let n = 1; n <= 3; n++) joints[`${finger}_${n}_${side}`] = `j_${codFinger}_${cod}_${n}`
     joints[`upper_leg_${side}`] = `j_hip_${cod}`
     joints[`lower_leg_${side}`] = `j_knee_${cod}`
