@@ -1,0 +1,19 @@
+# before: node tools/fxview/fxview.js render ... (the CoD2 effect as fxview simulates it, pointing up)
+# after:  in a repo whose .rawfront-build is 0.17, after
+#   node tools/rawfrontexport/rawfrontexport.js weapon <weapon> --out . --tools /usr/local/bin/rawfront-tools   (mp40_mp, grenade_mp, ice_nade_mp, rocket_mp)
+#   node tools/rawfrontexport/rawfrontexport.js effect fx/impacts/flesh_hit --out .
+#   rawfront-tools import content --out nl-infected
+# Raw Front's studio points an effect up too. grenade_burst is grenade_mp's burst_effect: it runs grenadeExp_blacktop and plays
+# grenade_explode_default. nl_nl_ice_nade is ice_nade_mp's projExplosionEffect.
+
+muzzle-flash_before:      node tools/fxview/fxview.js render fx/muzzleflashes/standardflashworld --frames 8 --seed 2
+muzzle-flash_after:       rawfront-tools screenshot nl-infected/effects/muzzleflashes_standardflashworld.effect --frames 8 --seed 2 --background dark
+grenade-explosion_before: node tools/fxview/fxview.js render fx/explosions/grenadeExp_blacktop --frames 8 --seed 2
+grenade-explosion_after:  rawfront-tools screenshot nl-infected/effects/grenade_burst.effect --frames 8 --seed 2 --time 0.05 --background dark
+blood-impact_before:      node tools/fxview/fxview.js render fx/impacts/flesh_hit --frames 8 --seed 2
+blood-impact_after:       rawfront-tools screenshot nl-infected/effects/impacts_flesh_hit.effect --frames 8 --seed 2 --background dark
+nl-ice-grenade_before:    node tools/fxview/fxview.js render fx/nl/nl_ice_nade --frames 8 --seed 2
+nl-ice-grenade_after:     rawfront-tools screenshot nl-infected/effects/nl_nl_ice_nade.effect --frames 8 --seed 2 --time 0.05 --background dark
+grenade-throw:            rawfront-tools screenshot nl-infected/weapons/grenade/grenade.item.luau --person first --act throw --frames 6
+rocket-fire:              rawfront-tools screenshot nl-infected/weapons/rocket/rocket.item.luau --person first --act fire --frames 6
+mp40-fire-muzzle-flash:   rawfront-tools screenshot nl-infected/weapons/mp40/mp40.item.luau --person first --act fire --frames 6
