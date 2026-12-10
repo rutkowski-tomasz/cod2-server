@@ -88,7 +88,7 @@ test('an off hand grenade is a throwable: spinning, its fuse, throw speed, radiu
   assert.deepEqual(none.projectile.explosion, { radius: 6.502, damage: 800, min_damage: 300 })
 })
 
-test('a rocket launcher fires one projectile, flying straight, wobbling and bursting as it touches anything', () => {
+test('a rocket launcher fires one projectile, flying straight, wobbling and bursting as it touches anything, but one of type none', () => {
   const file = {
     displayName: 'Zooka', weaponType: 'projectile', clipSize: '1', shotCount: '1', projectileSpeed: '2000', projImpactExplode: '1', explosionRadius: '300',
     explosionInnerDamage: '700', explosionOuterDamage: '250', destabilizeDistance: '1000', destabilizationAngleMax: '10', destabilizationBaseTime: '0.1',
@@ -103,6 +103,8 @@ test('a rocket launcher fires one projectile, flying straight, wobbling and burs
     model: 'props/cod2/rocket', speed: 50.8, wobble: { from_distance: 25.4, max_degrees: 10, interval_seconds: 0.1, interval_scale: 0.8 },
     trail_effect: 'effects/zooka_trail', touch: 'end', explosion: { radius: 7.62, damage: 700, min_damage: 250 },
   })
+  const resting = itemOf({ ...file, projExplosionType: 'none' }, { model: 'm', sounds: {}, ownSounds: {}, soundRange: null, projectile: { model: 'props/cod2/bolt' } })
+  assert.equal(resting.item.projectile.touch, 'bounce')
   const unshortened = itemOf({ ...file, destabilizationTimeReductionRatio: '0' }, { model: 'm', sounds: {}, ownSounds: {}, soundRange: null, projectile: { model: 'props/cod2/rocket' } })
   assert.equal(unshortened.item.projectile.wobble.interval_scale, 10)
 })

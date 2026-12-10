@@ -48,7 +48,7 @@ export function normalizeElement(raw) {
   }
   const seq = {
     startMode: raw.sequenceStartFrameMode?.[0] ?? 0,
-    fixedFrame: raw.sequenceFixedFrameValue?.[0] ?? 0,
+    fixedFrame: raw.sequenceFixedFrameValue?.[0] ?? 1,
     fps: raw.sequenceFixedFpsValue?.[0] ?? 0,
     playRateMode: raw.sequencePlayRateMode?.[0] ?? 0,
     loopMode: raw.sequenceLoopMode?.[0] ?? 0,

@@ -85,8 +85,10 @@ function convertEffect(fx, search, content, effects) {
   const image = (material, suffix) => {
     const parsed = materialOf(material)
     if (!parsed) return null
-    const file = `${fitted(name, `${assetName(parsed.image)}${suffix}`)}.png`
+    const image = `${assetName(parsed.image)}${suffix}`
+    const file = `${fitted(name, image)}.png`
     if (!images.has(file)) {
+      if (file !== `${image}.png`) warnings.push(`image ${image} named ${file}, as Raw Front's texture name ${name}_${image} passes ${LIMITS.textureName} bytes`)
       const written = writeIwiPng(search, parsed.image, join(folder, file))
       images.set(file, Boolean(written))
       if (written) files.push(join(folder, file))
@@ -183,7 +185,7 @@ export function emitter(element, { image, materialOf, run }, models, warnings) {
     if (drawn.some((d) => d.material.blend !== blend)) warnings.push(`${element.name}: its materials blend apart, all as ${BLENDS[blend]}`)
     out.textures = drawn.map((d) => d.file)
     if (blend !== 'blend') out.blend = BLENDS[blend]
-    const sheet = sheetOf(element, drawn[0].material)
+    const sheet = sheetOf(element, drawn[0].material, warnings)
     if (sheet) out.sheet = sheet
     out.grids = drawn.map((d) => `${d.material.atlasCols}x${d.material.atlasRows}`)
   }
@@ -259,7 +261,7 @@ export function emitter(element, { image, materialOf, run }, models, warnings) {
     if (effect) runs.push({ effect, every_metres: pick([Math.max(least * METRES_PER_INCH, 0.1), Math.max(most * METRES_PER_INCH, 0.1)], 1) })
   }
   if (runs.length) out.runs = runs
-  return bySheet(out, element)
+  return bySheet(out, element, warnings)
 }
 
 // The element's delay and life in seconds, both cut to Raw Front's 60 seconds together, its life at least 0.1 s of
@@ -276,7 +278,7 @@ function timing(element, warnings) {
 
 // An emitter whose images are cut into different grids as one emitter for each grid, as Raw Front cuts every image
 // of an emitter by its one sheet: each its share of the count, as CoD2 picks a particle's image at random.
-function bySheet(out, element) {
+function bySheet(out, element, warnings) {
   const grids = out.grids
   delete out.grids
   if (!grids || new Set(grids).size === 1) return [out]
@@ -284,18 +286,19 @@ function bySheet(out, element) {
     const share = grids.filter((each) => each === grid).length / grids.length
     const textures = out.textures.filter((_, i) => grids[i] === grid)
     const [columns, rows] = grid.split('x').map(Number)
-    const sheet = sheetOf(element, { atlasCols: columns, atlasRows: rows })
+    const sheet = sheetOf(element, { atlasCols: columns, atlasRows: rows }, warnings)
     const count = pick([Math.floor(element.count[0] * share), Math.ceil(element.count[1] * share)], 1)
     const { sheet: _, ...rest } = out
     return { ...rest, textures, ...(sheet && { sheet }), count }
   })
 }
 
-// A Light as a light: its colour at its start, scaled as CoD2 scales it, its hue then scaled until its largest part
-// is 1; its range its largest size, a radius in inches; its intensity over its life by its alpha and its size, as a
-// light whose radius shrinks dims, LIGHT_CANDELA_PER_SQUARE_METRE of its range at its peak.
+// A Light as a light: its colour at its start, its hue scaled until its largest part is 1, as CoD2 writes a light's
+// colour unheld (opencod2's FxPrimitives.c 1111-1136), so its scale changes nothing; its range its largest size, a
+// radius in inches; its intensity over its life by its alpha and its size, as a light whose radius shrinks dims,
+// LIGHT_CANDELA_PER_SQUARE_METRE of its range at its peak.
 export function light(element, drop, warnings) {
-  const [r, g, b] = scaledColor(element, (element.curves.rgb?.[0] ?? [0, 1, 1, 1]).slice(1)).map(linear)
+  const [r, g, b] = (element.curves.rgb?.[0] ?? [0, 1, 1, 1]).slice(1).map((part) => linear(Math.max(0, part ?? 1)))
   const brightest = Math.max(r, g, b) || 1
   const sizeScale = element.scales.size?.[1] ?? 1
   const size = (t) => valueAt(element.curves.size, t) * sizeScale
@@ -343,8 +346,9 @@ export function runner(element, run, drop) {
 }
 
 // A sheet of frames of `material`'s grid, played as the element's sequence keys say (fxview's atlasFrame); null for
-// a material of one frame.
-function sheetOf(element, material) {
+// a material of one frame. CoD2 counts a fixed start from 1 (opencod2's FxTemplate.c 1340-1345, FxUtil.c 855) and
+// wraps one past its frames; Raw Front counts from 0 and refuses one past them.
+function sheetOf(element, material, warnings) {
   if (material.atlasCols * material.atlasRows <= 1) return null
   const sequence = element.sequence
   const sheet = { columns: material.atlasCols, rows: material.atlasRows }
@@ -352,7 +356,13 @@ function sheetOf(element, material) {
   else if (sequence.fps > 0) sheet.frames_per_second = round(sequence.fps, 1000)
   if (sequence.startMode === 1) sheet.start = 'random'
   else if (sequence.startMode === 2) sheet.start = 'in_order'
-  else if (Math.round(sequence.fixedFrame) % (sheet.columns * sheet.rows) > 0) sheet.start = Math.round(sequence.fixedFrame) % (sheet.columns * sheet.rows)
+  else {
+    const frames = sheet.columns * sheet.rows
+    const counted = Math.round(sequence.fixedFrame) - 1
+    const start = ((counted % frames) + frames) % frames
+    if (start !== counted) warnings.push(`${element.name}: starts on frame ${counted + 1} of its ${frames}, wrapped to ${start + 1}`)
+    if (start > 0) sheet.start = start
+  }
   if (sequence.loopMode === 1 && sequence.loopTimes > 0) sheet.loop_count = Math.min(255, Math.round(sequence.loopTimes))
   return sheet
 }

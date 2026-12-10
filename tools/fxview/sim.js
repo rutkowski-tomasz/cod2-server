@@ -314,9 +314,13 @@ export function sampleVisual(p) {
     const rr = colorAt(d.curves.rgbRand, f)
     for (let i = 0; i < 3; i++) rgb[i] += rr[i] * p.r.rgb
   }
-  // The colour's scale, then held from 0 to 1 as the game writes it into a byte (opencod2's FxPrimitives.c 1263-1272).
+  // The colour's scale, then held from 0 to 1 as the game writes it into a byte (opencod2's FxPrimitives.c 1263-1272);
+  // a light's is not held (1111-1136).
   const colorScale = d.scales.rgb ?? [1, 1]
-  for (let i = 0; i < 3; i++) rgb[i] = Math.min(1, Math.max(0, rgb[i] * (colorScale[0] + (colorScale[1] - colorScale[0]) * p.r.scale)))
+  for (let i = 0; i < 3; i++) {
+    const scaled = Math.max(0, rgb[i] * (colorScale[0] + (colorScale[1] - colorScale[0]) * p.r.scale))
+    rgb[i] = d.type === 'Light' ? scaled : Math.min(1, scaled)
+  }
   const alpha = Math.min(1, Math.max(0, value(d, 'alpha', f, p.r.alpha, flags.includes('useRandomAlpha'), p.r.scale)))
   const size = sampleSize(p)
   const length = value(d, 'length', f, p.r.length, flags.includes('useRandomLength'), p.r.scale)
@@ -335,12 +339,13 @@ function atlasFrame(p, f) {
   const s = p.def.sequence
   const frames = p.atlasFrames
   if (frames <= 1) return 0
-  let start = s.startMode === 1 ? Math.floor(p.r.frame * frames) : s.startMode === 2 ? p.index : s.fixedFrame
+  // The game counts a fixed start from 1 (opencod2's FxTemplate.c 1340-1345, FxUtil.c 855).
+  let start = s.startMode === 1 ? Math.floor(p.r.frame * frames) : s.startMode === 2 ? p.index : Math.round(s.fixedFrame) - 1
   let played
   if (s.playRateMode === 1) played = f * frames
   else played = (p.age / 1000) * (s.fps || 0)
   if (s.loopMode === 1 && s.loopTimes > 0) played = Math.min(played, frames * s.loopTimes - 0.001)
-  return (start + Math.floor(played)) % frames
+  return (((start + Math.floor(played)) % frames) + frames) % frames
 }
 
 function value(d, key, f, r, useRand, rScale) {

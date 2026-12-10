@@ -196,7 +196,9 @@ function throwableOf(file, item, { number, flag, read, sounds, ownSounds, projec
 
 // The projectile of a throwable or of a weapon firing one (`concepts/item-files/projectiles.md`): CoD2's grenade
 // falls, spinning, and a rocket flies straight; one of projImpactExplode bursts as it touches anything, another
-// bounces off, keeping the mean of its default parallel and perpendicular bounce, until its fuse burns; it bursts
+// bounces off, keeping the mean of its default parallel and perpendicular bounce, until its fuse burns. One of
+// projExplosionType none bursts only once it rests on the ground (g_missile_mp.c 157-160), which Raw Front 0.17
+// cannot wait for, so it bounces, whatever its projImpactExplode, and bursts by its fuse or the mod. It bursts
 // with radius damage whenever its explosionRadius is over 0, as G_ExplodeMissile does. A direct hit's damage is the
 // mod's. `model`, `trail_effect`, `touch_sound` and `burst_effect` are the paths of its files, each optional but
 // `model`.
@@ -213,7 +215,7 @@ export function projectileOf(file, { number, flag, read, model, trail_effect, to
     out.wobble = { from_distance: metres(wobble[0]), max_degrees: Math.min(44.9, wobble[1]), interval_seconds: wobble[2], interval_scale: wobble[3] > 0 ? Math.min(10, wobble[3]) : 10 }
   }
   if (trail_effect) out.trail_effect = trail_effect
-  if (flag('projImpactExplode')) out.touch = 'end'
+  if (flag('projImpactExplode') && (file.projExplosionType ?? '').toLowerCase() !== 'none') out.touch = 'end'
   else {
     out.touch = 'bounce'
     const [parallel, perpendicular] = [['parallelDefaultBounce', 0.5], ['perpendicularDefaultBounce', 0.25]].map(([key, cod]) => (key in file ? number(key) : cod))

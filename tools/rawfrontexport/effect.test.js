@@ -102,7 +102,7 @@ test('a colour is scaled in sRGB and held at 1 before it turns linear', () => {
   assert.deepEqual(color(3), [1, 0.52252, 1])
 })
 
-test('past Raw Front\'s limits a delay and life are cut to 60 seconds, a start to 100 m and a sheet\'s start to its frames', () => {
+test('past Raw Front\'s limits a delay and life are cut to 60 seconds, a start to 100 m and a sheet\'s start, counted from 1, to its frames', () => {
   const warnings = []
   const [out] = emitter(element('Particle', {
     name: 'smoke',
@@ -115,8 +115,11 @@ test('past Raw Front\'s limits a delay and life are cut to 60 seconds, a start t
   assert.deepEqual(out.delay_seconds, [0, 50])
   assert.equal(out.life_seconds, 10)
   assert.deepEqual(out.from.box, { min: [0, 0, 100], max: [0, 0, 100] })
-  assert.equal(out.sheet.start, 4)
-  assert.equal(new Set(warnings).size, 2)
+  assert.equal(out.sheet.start, 3)
+  assert.equal(new Set(warnings).size, 3)
+  const start = (frame) => emitter(element('Particle', { name: 'smoke', sequenceFixedFrameValue: frame, shaders: ['gfx_sheet'] }), helpers({ gfx_sheet: [4, 4] }), [], [])[0].sheet.start
+  assert.equal(start(1), undefined)
+  assert.equal(start(2), 1)
 })
 
 test('an image\'s name is cut, with a hash of the whole, so the effect\'s texture name fits 64 bytes', () => {
@@ -127,7 +130,7 @@ test('an image\'s name is cut, with a hash of the whole, so the effect\'s textur
   assert.notEqual(one, two)
 })
 
-test('a light\'s range is its largest size, its intensity dimming with its alpha and size', () => {
+test('a light\'s range is its largest size, its intensity dimming with its alpha and size, its hue kept whatever its scale', () => {
   const out = light(element('Light', {
     name: 'flash',
     life: 100,
@@ -136,6 +139,8 @@ test('a light\'s range is its largest size, its intensity dimming with its alpha
     size: { curve: [[0, 1], [1, 1]], scale: 236.22 },
   }), () => {})
   assert.deepEqual(out, { color: [1, 0.214, 0], intensity: { keys: [[0, 200], [1, 0]] }, range: 6, life_seconds: 0.1 })
+  const scaled = light(element('Light', { name: 'flash', rgb: { curve: [[0, 1, 0.5, 0], [1, 1, 0.5, 0]], scale: 1.307 } }), () => {}, [])
+  assert.deepEqual(scaled.color, [1, 0.214, 0])
 })
 
 test('a decal is a mark of its own image, twice the size it starts at; an FxRunner one run for each of its count', () => {
