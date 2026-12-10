@@ -1,9 +1,11 @@
 // readRig's surfaces as one glTF primitive in Raw Front's axes, for the glTF writer (gltf.js).
 import { modelPoint, modelDirection } from './axes.js'
-import { cross, dot } from '../mapview/math.js'
 
-// `surfaces` as one primitive in Raw Front's axes, each triangle turned to face the way its corners' normals do; with
-// `isSkinned`, each corner's joints and weights too, its weights made to add up to 1 and an unused joint its first.
+// `surfaces` as one primitive in Raw Front's axes, each triangle facing as CoD2 culls it, by its winding alone: an
+// xmodel winds a triangle's front clockwise, glTF counterclockwise. Its normals stay as they are, though some point the
+// other way: oma_sas_playermodel's do on a third of its triangles, which faced in and were culled when they were turned
+// to face its normals. With `isSkinned`, each corner's joints and weights too, its weights made to add up to 1 and an
+// unused joint its first.
 export function merge(surfaces, { isSkinned = false } = {}) {
   const out = { positions: [], normals: [], uvs: [], indices: [], ...(isSkinned && { joints: [], weights: [] }) }
   for (const s of surfaces) {
@@ -21,19 +23,8 @@ export function merge(surfaces, { isSkinned = false } = {}) {
     out.uvs.push(...s.uvs)
     for (let t = 0; t < s.indices.length; t += 3) {
       const [a, b, c] = s.indices.slice(t, t + 3)
-      const turned = facesAway(s.positions, s.normals, a, b, c)
-      out.indices.push(base + a, base + (turned ? c : b), base + (turned ? b : c))
+      out.indices.push(base + a, base + c, base + b)
     }
   }
   return out
-}
-
-// Whether the triangle a, b, c, counterclockwise, faces away from its corners' normals.
-function facesAway(positions, normals, a, b, c) {
-  const point = (i) => positions.slice(i * 3, i * 3 + 3)
-  const [pa, pb, pc] = [point(a), point(b), point(c)]
-  const facing = cross([pb[0] - pa[0], pb[1] - pa[1], pb[2] - pa[2]], [pc[0] - pa[0], pc[1] - pa[1], pc[2] - pa[2]])
-  let along = 0
-  for (const i of [a, b, c]) along += dot(facing, normals.slice(i * 3, i * 3 + 3))
-  return along < 0
 }

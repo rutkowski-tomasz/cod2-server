@@ -11,12 +11,15 @@ import { referencesOf } from './light.js'
 const ALPHA_CUTOFF = 0.4
 // mapview draws water as a flat colour this opaque.
 const WATER_OPACITY = 0.55
+// What CoD2 draws a material no iwd has as.
+const DEFAULT = '$default'
 const TOOL = /^(caulk|clip|nodraw|hint|skip|trigger|portal|lightgrid|ladder|mantle|origin|areaportal|sun_|lightmap_|\$|util_|physics|mirror|textures\/common)/i
 
 // Gives `material(name)`: what the material `name` is, read without writing anything — `{ skip, why }` for one not
-// drawn: a tool, the sky (with its `image`), a decal, a blend glTF cannot say or a missing material; else its
-// `image`, `isWater`, `isBlend`, whether it blends over what is behind it, and `isTwoSided`, whether its state bits cull
-// nothing. And `look(name)`: how to draw it in a glTF — its image's file in `folder`, written once, its alpha mode,
+// drawn: a tool, the sky (with its `image`), a decal, a blend glTF cannot say or a material that does not read; else
+// its `image`, `isWater`, `isBlend`, whether it blends over what is behind it, `isTwoSided`, whether its state bits
+// cull nothing, and `isDefault` for one no iwd has, drawn as CoD2's `$default`, as CoD2 draws it
+// (`Material_MakeDefault`): character_dmbrn's body names `mtl_char_dmbrn`, which nL never shipped. And `look(name)`: how to draw it in a glTF — its image's file in `folder`, written once, its alpha mode,
 // cutoff, colour, whether it is unlit, `doubleSided` for a see-through or two-sided one, as CoD2 draws a model's, and
 // its image's `reference` brightness for its glow (`referencesOf`) — or `{ skip, why }`, its image missing too. Also the
 // files written.
@@ -35,10 +38,13 @@ export function materials(search, folder) {
     return drawn.get(name)
   }
   function describe(name) {
-    if (TOOL.test(name)) return { skip: 'tool' }
+    // A surface past its model's list of materials, as viewmodel_hands_yellow's last, names none.
+    if (name === undefined) return { skip: 'missing', why: 'its model names no material for it' }
+    if (name !== DEFAULT && TOOL.test(name)) return { skip: 'tool' }
     const buf = search.read(`materials/${name}`)
-    const parsed = buf && parseMaterial(buf)
-    if (!parsed) return { skip: 'missing', why: buf ? 'its material does not read' : 'no such material' }
+    if (!buf) return name === DEFAULT ? { skip: 'missing', why: 'no such material' } : { ...describe(DEFAULT), isDefault: true }
+    const parsed = parseMaterial(buf)
+    if (!parsed) return { skip: 'missing', why: 'its material does not read' }
     const { techset, image, isTwoSided } = parsed
     if (techset === 'sky' || /^sky/.test(name)) return { skip: 'sky', image }
     if (techset.startsWith('tools')) return { skip: 'tool' }
@@ -51,7 +57,7 @@ export function materials(search, folder) {
   function lookOf(name) {
     const described = material(name)
     if (described.skip) return described
-    const { techset, isTwoSided, isWater, isBlend } = described
+    const { techset, isTwoSided, isWater, isBlend, isDefault } = described
     const image = writeImage(described.image)
     if (!image) return { skip: 'missing', why: `its image ${described.image} is missing` }
     const blended = { name, image: image.file, alpha: 'BLEND', doubleSided: true, reference: image.reference.blended }
@@ -60,7 +66,7 @@ export function materials(search, folder) {
     // A replace techset draws opaque whatever its image's alpha, as mapview does.
     const cut = techset.includes('alphatest') || (image.hasAlpha && !/(^|_)replace(_|$)/.test(techset))
     const unlit = techset.startsWith('unlit')
-    const look = { name, image: image.file, unlit }
+    const look = { name, image: image.file, unlit, isDefault }
     return cut ? { ...look, alpha: 'MASK', cutoff: ALPHA_CUTOFF, doubleSided: true, reference: image.reference.cut } : { ...look, alpha: 'OPAQUE', doubleSided: isTwoSided, reference: image.reference.opaque }
   }
   function writeImage(image) {
