@@ -55,7 +55,8 @@ export function joinRigs(rig, attached, attachTo) {
 //   the joint nearest above it, as it lies at the bind;
 // - each of `clips`, `{ name, anim, view }`, is an animation; `view` holds the first bone at that turn and place
 //   through it.
-// Gives the files written, the joints' names and the materials it skipped, each with why.
+// Gives the files written, the joints' names, the materials it skipped, each with why, and those drawn as CoD2's
+// `$default`, which no iwd has.
 export function writeSkinned(path, { bones, surfaces, markers = [], clips = [], bindAnim = null, keep = [], rigid = [] }, search) {
   const bind = poseAt(bones, bindAnim, 0)
   const bindLocal = localPoseAt(bones, bindAnim, 0)
@@ -77,12 +78,14 @@ export function writeSkinned(path, { bones, surfaces, markers = [], clips = [], 
   const skin = gltf.skin(nodes, kept.flatMap((i) => columns(invert(inRawFront(bind[i])))))
   const { look, files } = materials(search, dirname(path))
   const skipped = new Set()
+  const defaulted = new Set()
   for (const [material, group] of Map.groupBy(surfaces, (s) => s.material)) {
     const drawn = look(material)
     if (drawn.skip) {
       if (drawn.skip !== 'tool') skipped.add(`${material}: ${drawn.why ?? drawn.skip}`)
       continue
     }
+    if (drawn.isDefault) defaulted.add(material)
     const gltfMaterial = gltf.material(drawn)
     const [held, bent] = partition(group, (s) => weightedBones(s).every((bone) => rigid.includes(bones[bone].name)))
     for (const [bone, pieces] of Map.groupBy(held.flatMap((s) => rigidPieces(s, bind)), (piece) => piece.bone)) {
@@ -96,7 +99,7 @@ export function writeSkinned(path, { bones, surfaces, markers = [], clips = [], 
   for (const [i, list] of children) if (list.length) gltf.json.nodes[nodes[joint.get(i)]].children = list
 
   for (const clip of clips) writeClip(gltf, clip, bones, isKept, (i) => nodes[joint.get(i)])
-  return { files: [...(gltf.write(path) ?? []), ...files], joints: kept.map((i) => bones[i].name), skipped: [...skipped] }
+  return { files: [...(gltf.write(path) ?? []), ...files], joints: kept.map((i) => bones[i].name), skipped: [...skipped], defaulted: [...defaulted] }
 }
 
 // Adds the animation `name` of `anim` to `gltf`, its channels on the joints `isKept` marks, `nodeOf` giving a bone's

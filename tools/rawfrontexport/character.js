@@ -40,6 +40,7 @@ export function convertCharacter(skin, search, content) {
     if (!written) return warnings.push(`${what}: its xmodel is missing, left out`)
     files.push(...written.files)
     for (const skipped of written.skipped) warnings.push(`${what}: ${skipped}, not drawn`)
+    for (const material of written.defaulted) warnings.push(`${what}: ${material}: no such material, drawn as CoD2's $default`)
   }
   for (const body of skin.bodies) {
     const rig = readRig([xmodelPath(body)], search)
