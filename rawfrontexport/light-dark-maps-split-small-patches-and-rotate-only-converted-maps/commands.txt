@@ -59,3 +59,11 @@ mp_echo_mapview: node tools/mapview/mapview.js render mp_echo --pos 280.0,104.0,
 # mp_corals and mp_ftl, which failed to import before (a shape of 2 faces), import with this PR:
 node tools/rawfrontexport/rawfrontexport.js map mp_corals --out <mod>; node tools/rawfrontexport/rawfrontexport.js map mp_ftl --out <mod>
 rawfront-tools import content --out nl-infected   # writes nl-infected/maps/mp_corals/mp_corals.map and mp_ftl.map
+
+# suncolor as a hue: the maps whose sun changes (mp_loop, mp_skatepark and mp_kizo re-taken after)
+mp_egyptbase_before, mp_egyptbase_after: rawfront-tools screenshot nl-infected/maps/mp_egyptbase/mp_egyptbase.map --pos 5.893,1.6,-8.128 --yaw -90 --pitch -5 --no-band
+mp_egyptbase_mapview: node tools/mapview/mapview.js render mp_egyptbase --pos 232.0,320.0,63.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_among_before, mp_among_after: rawfront-tools screenshot nl-infected/maps/mp_among/mp_among.map --pos 1.219,1.803,-8.941 --yaw 0 --pitch -5 --no-band
+mp_among_mapview: node tools/mapview/mapview.js render mp_among --pos 48.0,352.0,71.0 --angles 5,-90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_ufo_before, mp_ufo_after: rawfront-tools screenshot nl-infected/maps/mp_ufo/mp_ufo.map --pos -16.637,27.203,53.01 --yaw 90 --pitch -5 --no-band
+mp_ufo_mapview: node tools/mapview/mapview.js render mp_ufo --pos -655.0,-2087.0,1071.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
