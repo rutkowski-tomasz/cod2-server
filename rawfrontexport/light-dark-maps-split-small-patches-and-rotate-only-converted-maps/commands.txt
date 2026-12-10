@@ -1,36 +1,60 @@
 # before: the converter at origin/master; after: this PR's. Each converted with:
 #   node tools/rawfrontexport/rawfrontexport.js map <map> --out <mod>
 #   rawfront-tools import content --out nl-infected   (in <mod>, whose .rawfront-build is 0.17)
-# <map>_before / <map>_after: rawfront-tools screenshot, run in <mod>; <map>_mapview: CoD2's lightmaps by mapview.
+# <map>_before / <map>_after: rawfront-tools screenshot, run in <mod>; <map>_mapview: CoD2's lightmaps by mapview
+# (a map without lightmaps, mp_bhouse and mp_echo, mapview lights by its own lamps, not as CoD2's fullbright).
+# Dark maps: mp_bhouse mp_anonymous mp_tank mp_manhattan mp_kondom mp_cd mp_eden mp_castleofgrass mp_throne mp_vegashi mp_newcastle.
+# Tuned maps: mp_box mp_cake mp_skyscraper. Open to the sun: mp_california mp_skatepark mp_loop mp_ski mp_stairs mp_sphincters mp_tymbark mp_kizo, and mp_pitch.
+# No lightmaps under a day sky: mp_echo.
 
-mp_anonymous_before, mp_anonymous_after: rawfront-tools screenshot nl-infected/maps/mp_anonymous/mp_anonymous.map --pos 0,1.803,5.08 --yaw 180 --pitch -5 --no-band
-mp_anonymous_mapview: node tools/mapview/mapview.js render mp_anonymous --pos 0.0,-200.0,71.0 --angles 5,90,0 --size 1280x720 --fov 96.4 --labels off --ents off
-mp_bhouse_before, mp_bhouse_after: rawfront-tools screenshot nl-infected/maps/mp_bhouse/mp_bhouse.map --pos 0,8.102,1.626 --yaw 90 --pitch -5 --no-band
-mp_bhouse_mapview: node tools/mapview/mapview.js render mp_bhouse --pos 0.0,-64.0,319.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
 mp_box_before, mp_box_after: rawfront-tools screenshot nl-infected/maps/mp_box/mp_box.map --pos 3.251,1.803,-15.646 --yaw 0 --pitch -5 --no-band
 mp_box_mapview: node tools/mapview/mapview.js render mp_box --pos 128.0,616.0,71.0 --angles 5,-90,0 --size 1280x720 --fov 96.4 --labels off --ents off
 mp_cake_before, mp_cake_after: rawfront-tools screenshot nl-infected/maps/mp_cake/mp_cake.map --pos -0.61,3.632,0 --yaw -90 --pitch -5 --no-band
 mp_cake_mapview: node tools/mapview/mapview.js render mp_cake --pos -24.0,0.0,143.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
-mp_castleofgrass_before, mp_castleofgrass_after: rawfront-tools screenshot nl-infected/maps/mp_castleofgrass/mp_castleofgrass.map --pos 5.486,4.038,-17.272 --yaw 0 --pitch -5 --no-band
-mp_castleofgrass_mapview: node tools/mapview/mapview.js render mp_castleofgrass --pos 216.0,680.0,159.0 --angles 5,-90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_skyscraper_before, mp_skyscraper_after: rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos -12.192,1.6,12.192 --yaw 90 --pitch -5 --no-band
+mp_skyscraper_mapview: node tools/mapview/mapview.js render mp_skyscraper --pos -480.0,-480.0,63.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_bhouse_before, mp_bhouse_after: rawfront-tools screenshot nl-infected/maps/mp_bhouse/mp_bhouse.map --pos 0,8.102,1.626 --yaw 90 --pitch -5 --no-band
+mp_bhouse_mapview: node tools/mapview/mapview.js render mp_bhouse --pos 0.0,-64.0,319.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_anonymous_before, mp_anonymous_after: rawfront-tools screenshot nl-infected/maps/mp_anonymous/mp_anonymous.map --pos 0,1.803,5.08 --yaw 180 --pitch -5 --no-band
+mp_anonymous_mapview: node tools/mapview/mapview.js render mp_anonymous --pos 0.0,-200.0,71.0 --angles 5,90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_tank_before, mp_tank_after: rawfront-tools screenshot nl-infected/maps/mp_tank/mp_tank.map --pos 19.101,1.803,-16.053 --yaw -90 --pitch -5 --no-band
+mp_tank_mapview: node tools/mapview/mapview.js render mp_tank --pos 752.0,632.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_manhattan_before, mp_manhattan_after: rawfront-tools screenshot nl-infected/maps/mp_manhattan/mp_manhattan.map --pos 6.502,1.803,3.251 --yaw -90 --pitch -5 --no-band
+mp_manhattan_mapview: node tools/mapview/mapview.js render mp_manhattan --pos 256.0,-128.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_kondom_before, mp_kondom_after: rawfront-tools screenshot nl-infected/maps/mp_kondom/mp_kondom.map --pos 8.941,1.194,-16.256 --yaw -90 --pitch -5 --no-band
+mp_kondom_mapview: node tools/mapview/mapview.js render mp_kondom --pos 352.0,640.0,47.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
 mp_cd_before, mp_cd_after: rawfront-tools screenshot nl-infected/maps/mp_cd/mp_cd.map --pos 0.406,1.6,5.893 --yaw 180 --pitch -5 --no-band
 mp_cd_mapview: node tools/mapview/mapview.js render mp_cd --pos 16.0,-232.0,63.0 --angles 5,90,0 --size 1280x720 --fov 96.4 --labels off --ents off
 mp_eden_before, mp_eden_after: rawfront-tools screenshot nl-infected/maps/mp_eden/mp_eden.map --pos 4.775,-4.496,5.842 --yaw 90 --pitch -5 --no-band
 mp_eden_mapview: node tools/mapview/mapview.js render mp_eden --pos 188.0,-230.0,-177.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
-mp_kondom_before, mp_kondom_after: rawfront-tools screenshot nl-infected/maps/mp_kondom/mp_kondom.map --pos 8.941,1.194,-16.256 --yaw -90 --pitch -5 --no-band
-mp_kondom_mapview: node tools/mapview/mapview.js render mp_kondom --pos 352.0,640.0,47.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
-mp_manhattan_before, mp_manhattan_after: rawfront-tools screenshot nl-infected/maps/mp_manhattan/mp_manhattan.map --pos 6.502,1.803,3.251 --yaw -90 --pitch -5 --no-band
-mp_manhattan_mapview: node tools/mapview/mapview.js render mp_manhattan --pos 256.0,-128.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
-mp_newcastle_before, mp_newcastle_after: rawfront-tools screenshot nl-infected/maps/mp_newcastle/mp_newcastle.map --pos 7.518,3.632,-3.861 --yaw -90 --pitch -5 --no-band
-mp_newcastle_mapview: node tools/mapview/mapview.js render mp_newcastle --pos 296.0,152.0,143.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
-mp_skyscraper_before, mp_skyscraper_after: rawfront-tools screenshot nl-infected/maps/mp_skyscraper/mp_skyscraper.map --pos -12.192,1.6,12.192 --yaw 90 --pitch -5 --no-band
-mp_skyscraper_mapview: node tools/mapview/mapview.js render mp_skyscraper --pos -480.0,-480.0,63.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
-mp_tank_before, mp_tank_after: rawfront-tools screenshot nl-infected/maps/mp_tank/mp_tank.map --pos 19.101,1.803,-16.053 --yaw -90 --pitch -5 --no-band
-mp_tank_mapview: node tools/mapview/mapview.js render mp_tank --pos 752.0,632.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_castleofgrass_before, mp_castleofgrass_after: rawfront-tools screenshot nl-infected/maps/mp_castleofgrass/mp_castleofgrass.map --pos 5.486,4.038,-17.272 --yaw 0 --pitch -5 --no-band
+mp_castleofgrass_mapview: node tools/mapview/mapview.js render mp_castleofgrass --pos 216.0,680.0,159.0 --angles 5,-90,0 --size 1280x720 --fov 96.4 --labels off --ents off
 mp_throne_before, mp_throne_after: rawfront-tools screenshot nl-infected/maps/mp_throne/mp_throne.map --pos -5.69,-1.651,-12.395 --yaw 90.00000250448 --pitch -5 --no-band
 mp_throne_mapview: node tools/mapview/mapview.js render mp_throne --pos -224.0,488.0,-65.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
 mp_vegashi_before, mp_vegashi_after: rawfront-tools screenshot nl-infected/maps/mp_vegashi/mp_vegashi.map --pos 0.61,-0.026,-1.422 --yaw -90 --pitch -5 --no-band
 mp_vegashi_mapview: node tools/mapview/mapview.js render mp_vegashi --pos 24.0,56.0,-1.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_newcastle_before, mp_newcastle_after: rawfront-tools screenshot nl-infected/maps/mp_newcastle/mp_newcastle.map --pos 7.518,3.632,-3.861 --yaw -90 --pitch -5 --no-band
+mp_newcastle_mapview: node tools/mapview/mapview.js render mp_newcastle --pos 296.0,152.0,143.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_california_before, mp_california_after: rawfront-tools screenshot nl-infected/maps/mp_california/mp_california.map --pos -382.93,1.803,403.962 --yaw 180 --pitch -5 --no-band
+mp_california_mapview: node tools/mapview/mapview.js render mp_california --pos -15076.0,-15904.0,71.0 --angles 5,90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_skatepark_before, mp_skatepark_after: rawfront-tools screenshot nl-infected/maps/mp_skatepark/mp_skatepark.map --pos -16.053,7.29,12.192 --yaw -90 --pitch -5 --no-band
+mp_skatepark_mapview: node tools/mapview/mapview.js render mp_skatepark --pos -632.0,-480.0,287.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_loop_before, mp_loop_after: rawfront-tools screenshot nl-infected/maps/mp_loop/mp_loop.map --pos 12.192,9.931,3.861 --yaw 90 --pitch -5 --no-band
+mp_loop_mapview: node tools/mapview/mapview.js render mp_loop --pos 480.0,-152.0,391.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_ski_before, mp_ski_after: rawfront-tools screenshot nl-infected/maps/mp_ski/mp_ski.map --pos -0.61,1.6,-1.422 --yaw -165 --pitch -5 --no-band
+mp_ski_mapview: node tools/mapview/mapview.js render mp_ski --pos -24.0,56.0,63.0 --angles 5,-255,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_stairs_before, mp_stairs_after: rawfront-tools screenshot nl-infected/maps/mp_stairs/mp_stairs.map --pos 3.861,1.803,3.861 --yaw 180 --pitch -5 --no-band
+mp_stairs_mapview: node tools/mapview/mapview.js render mp_stairs --pos 152.0,-152.0,71.0 --angles 5,90,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_sphincters_before, mp_sphincters_after: rawfront-tools screenshot nl-infected/maps/mp_sphincters/mp_sphincters.map --pos -782.32,1.803,556.768 --yaw -90 --pitch -5 --no-band
+mp_sphincters_mapview: node tools/mapview/mapview.js render mp_sphincters --pos -30800.0,-21920.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_tymbark_before, mp_tymbark_after: rawfront-tools screenshot nl-infected/maps/mp_tymbark/mp_tymbark.map --pos 24.587,1.803,19.304 --yaw -90 --pitch -5 --no-band
+mp_tymbark_mapview: node tools/mapview/mapview.js render mp_tymbark --pos 968.0,-760.0,71.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_kizo_before, mp_kizo_after: rawfront-tools screenshot nl-infected/maps/mp_kizo/mp_kizo.map --pos -21.336,4.61,6.096 --yaw 90 --pitch -5 --no-band
+mp_kizo_mapview: node tools/mapview/mapview.js render mp_kizo --pos -840.0,-240.0,181.5 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_pitch_before, mp_pitch_after: rawfront-tools screenshot nl-infected/maps/mp_pitch/mp_pitch.map --pos 10.16,-1.448,3.658 --yaw -90 --pitch -5 --no-band
+mp_pitch_mapview: node tools/mapview/mapview.js render mp_pitch --pos 400.0,-144.0,-57.0 --angles 5,-180,0 --size 1280x720 --fov 96.4 --labels off --ents off
+mp_echo_before, mp_echo_after: rawfront-tools screenshot nl-infected/maps/mp_echo/mp_echo.map --pos 7.112,1.803,-2.642 --yaw 90 --pitch -5 --no-band
+mp_echo_mapview: node tools/mapview/mapview.js render mp_echo --pos 280.0,104.0,71.0 --angles 5,0,0 --size 1280x720 --fov 96.4 --labels off --ents off
 
 # mp_corals and mp_ftl, which failed to import before (a shape of 2 faces), import with this PR:
 node tools/rawfrontexport/rawfrontexport.js map mp_corals --out <mod>; node tools/rawfrontexport/rawfrontexport.js map mp_ftl --out <mod>
