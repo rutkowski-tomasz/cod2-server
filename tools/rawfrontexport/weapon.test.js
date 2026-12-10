@@ -68,13 +68,15 @@ test('a turret with no model writes nothing, says why and removes what an earlie
   for (const file of earlier) assert.ok(!existsSync(file), file)
 })
 
-test('a turret with its model converts into that model, unrigged, its muzzle and grip marked, and its gunner\'s item', (context) => {
+test('a turret with its model converts into that model, unrigged, its muzzle, grip and handguard marked, and its gunner\'s item', (context) => {
   const repo = scratch(context)
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
   const done = convertWeapon('30cal_stand_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], model: 'weapon_30cal', sounds: new Map() })
   const gltf = JSON.parse(readFileSync(join(paths.content, 'weapons/30cal_stand/30cal_stand.gltf'), 'utf8'))
   assert.equal(gltf.skins, undefined)
   assert.deepEqual(gltf.nodes.find((node) => node.name === 'grip'), { name: 'grip' })
+  // tag_butt, 49.63 inches behind the pivot and 10.95 over it: Raw Front loads no weapon without one.
+  assert.deepEqual(gltf.nodes.find((node) => node.name === 'handguard').translation.map((metres) => Math.round(metres / 0.0254)), [0, 11, -50])
   // tag_flash, 3.26 inches before the pivot and 14.71 over it.
   assert.deepEqual(gltf.nodes.find((node) => node.name === 'muzzle').translation.map((metres) => Math.round(metres / 0.0254)), [0, 15, 3])
   const item = readFileSync(join(paths.mod, 'weapons/30cal_stand/30cal_stand.item.luau'), 'utf8')
