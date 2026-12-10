@@ -1,8 +1,8 @@
 // Builds the self-contained effect bundle: root effect, every effect it references, and the models and textures they use.
 import { readFileSync, existsSync } from 'node:fs'
 import { resolve, basename } from 'node:path'
-import { parseEfx } from './parse.js'
-import { normalizeElement } from './normalize.js'
+import { parseEfx } from '../shared/efx-parse.js'
+import { normalizeElement } from '../shared/efx-normalize.js'
 import { parseMaterial } from '../shared/material.js'
 import { decodeIwi } from '../shared/iwi.js'
 import { pngDataUrl } from '../shared/png.js'

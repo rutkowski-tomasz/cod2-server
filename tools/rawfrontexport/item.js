@@ -5,6 +5,8 @@ import { round, toMillimetre, toThousandth } from './numbers.js'
 
 // CoD2 traces a bullet this far: 8192 inches (g_weapon_mp.c Bullet_Fire).
 const RANGE = toMillimetre(8192 * METRES_PER_INCH)
+// CoD2 spins a thrown grenade 720° a second about its pitch, ± 45° (g_missile_mp.c 288-290).
+const GRENADE_SPINS_PER_SECOND = 2
 // Metres of wood a bullet goes through, by the weapon file's rifleBullet and armorPiercing, as stock's rifles do.
 const PENETRATION = { pistol: 0.2, rifle: 0.4, armorPiercing: 0.8 }
 // Raw Front's body parts by CoD2's hit locations; the left side's are the right's.
@@ -25,20 +27,26 @@ const LOCATIONS = {
 export const isMelee = (file) => +file.clipSize === 0
 // One that aims down its sights.
 export const aims = (file) => !isMelee(file) && file.aimDownSight === '1'
-// Why the weapon file `file` makes no Raw Front weapon yet, or null: only a bullet weapon (a file without a weaponType
-// fires bullets, as CoD2 reads it) or a melee one converts, as a grenade's and a rocket's flight are Section 2's; and a
-// turret (`weaponClass` turret, as nL's mg42_bipod_stand_mp) is placed in the map, not carried.
+// The weapon file's weaponType, in lower case: a file without one fires bullets, as CoD2 reads it.
+const typeOf = (file) => (file.weaponType ?? 'bullet').toLowerCase()
+// A grenade thrown from the off hand, CoD2's frag and smoke grenades, is a Raw Front throwable.
+export const isThrowable = (file) => typeOf(file) === 'grenade' && OFF_HAND.includes((file.offhandClass ?? '').toLowerCase())
+const OFF_HAND = ['frag grenade', 'smoke grenade']
+// A weapon that fires a grenade, as nL's launcher_mp, or a rocket fires a Raw Front projectile.
+export const firesProjectile = (file) => typeOf(file) === 'projectile' || (typeOf(file) === 'grenade' && !isThrowable(file))
+// Why the weapon file `file` makes no Raw Front weapon, or null: a turret (`weaponClass` turret, as nL's 30cal_stand_mp)
+// is placed in the map, and Raw Front 0.17 has no turret; nor binoculars.
 export function whyLeftOut(file) {
-  const type = file.weaponType ?? 'bullet'
-  if (type.toLowerCase() !== 'bullet') return `weaponType ${type} does not convert yet`
-  if (file.weaponClass === 'turret') return 'a turret does not convert'
+  if (file.weaponClass === 'turret') return 'a turret does not convert: Raw Front 0.17 has none'
+  if (!['bullet', 'grenade', 'projectile'].includes(typeOf(file))) return `weaponType ${file.weaponType} does not convert: Raw Front 0.17 has none`
   return null
 }
 
-// The item file of the weapon file `file`, its model `model`, with `sounds` and `ownSounds` by animation and
-// `soundRange` in metres or null. Gives the item and the warnings: each key of `file` it drops, and a hit location
-// whose sides differ.
-export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
+// The item file of the weapon file `file`, its model `model`, with `sounds` and `ownSounds` by animation,
+// `soundRange` in metres or null, the paths of its `effects` (`{ muzzle, ownMuzzle, shell }`, each optional) and, for a
+// throwable or a weapon firing a projectile, the paths of its `projectile`'s files (projectileOf's). Gives the item and
+// the warnings: each key of `file` it drops, and a hit location whose sides differ.
+export function itemOf(file, { model, sounds, ownSounds, soundRange, effects = {}, projectile = {} }) {
   const read = new Set()
   const number = (key) => {
     read.add(key)
@@ -48,9 +56,10 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
   const pair = (min, max) => [number(min), number(max)]
   const warnings = []
   const item = { title: file.displayName, model }
-  // Only a weapon whyLeftOut takes comes here, a bullet weapon or a melee one.
+  // Only a weapon whyLeftOut takes comes here.
   read.add('displayName').add('weaponType').add('weaponClass')
 
+  if (isThrowable(file)) return throwableOf(file, item, { number, flag, read, sounds, ownSounds, projectile })
   const melee = { melee_damage: Math.max(1, number('meleeDamage')), melee_seconds: number('meleeTime'), melee_delay_seconds: number('meleeDelay') }
   if (isMelee(file)) {
     Object.assign(item, { magazine_round_count: 0 }, melee)
@@ -74,6 +83,11 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
     item.is_automatic = !flag('semiAuto')
     if (number('shotCount') > 1) item.pellet_count = number('shotCount')
     item.range = RANGE
+    if (firesProjectile(file)) {
+      // A projectile is one pellet.
+      delete item.pellet_count
+      item.projectile = projectileOf(file, { number, flag, read, ...projectile })
+    }
     item.penetration_depth = flag('armorPiercing') ? PENETRATION.armorPiercing : flag('rifleBullet') ? PENETRATION.rifle : PENETRATION.pistol
     // Raw Front refuses a cone at rest wider than the most; CoD2 takes it, as model_1887_mp's 5 against 4.
     const cone = (min, max) => {
@@ -124,6 +138,9 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
     read.add('aimDownSight')
     Object.assign(item, melee)
     if (soundRange !== null) item.sound_range = soundRange
+    if (effects.muzzle) item.muzzle_effect = effects.muzzle
+    if (effects.ownMuzzle && effects.ownMuzzle !== effects.muzzle) item.own_muzzle_effect = effects.ownMuzzle
+    if (effects.shell) item.shell_effect = effects.shell
   }
   item.lower_seconds = number('dropTime')
   item.raise_seconds = number('raiseTime')
@@ -141,11 +158,79 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange }) {
   }
   if (Object.keys(sounds).length) item.sounds = sounds
   if (Object.keys(ownSounds).length) item.own_sounds = ownSounds
+  return { item, warnings: [...warnings, ...droppedWarning(file, read)] }
+}
 
+// The warning naming each key of `file` not `read` that holds something, if any.
+function droppedWarning(file, read) {
   const used = /(Anim|Sound|SoundPlayer|Model|Icon|Effect)$|^noteTrackSound|^(segmentedReload|noPartialReload|reload\w*)$/
-  const dropped = Object.entries(file).filter(([key, value]) => !read.has(key) && !used.test(key) && value !== '' && value !== '0')
-  if (dropped.length) warnings.push(`dropped ${dropped.map(([key, value]) => `${key} ${value}`).join(', ')}`)
-  return { item, warnings }
+  const dropped = Object.entries(file).filter(([key, value]) => !read.has(key) && !used.test(key) && value.trim() !== '' && value.trim() !== '0')
+  return dropped.length ? [`dropped ${dropped.map(([key, value]) => `${key} ${value.trim()}`).join(', ')}`] : []
+}
+
+// A grenade thrown from the off hand as a throwable (`concepts/item-files/throwables.md`): on G as a frag, on Q as a
+// smoke grenade; raised over holdFireTime, its pin, and thrown every fireTime, leaving the hand fireDelay in. Its
+// projectile bursts as projectileOf says; anything more it does where it lands is the mod's.
+function throwableOf(file, item, { number, flag, read, sounds, ownSounds, projectile }) {
+  item.equipment_key = file.offhandClass.toLowerCase() === 'smoke grenade' ? 'tactical' : 'lethal'
+  if (flag('cookOffHold')) item.can_cook = true
+  item.magazine_round_count = Math.max(1, number('clipSize'), number('maxAmmo'))
+  item.raise_seconds = number('holdFireTime')
+  item.fire_interval_seconds = number('fireTime')
+  if (number('fireDelay')) item.fire_delay_seconds = number('fireDelay')
+  item.range = RANGE
+  item.projectile = projectileOf(file, { number, flag, read, ...projectile })
+  item.sway = sway('sway', number)
+  item.wander = {
+    amount: toThousandth(number('hipIdleAmount') / 100),
+    speed_scale: number('hipIdleSpeed'),
+    crouch_scale: number('idleCrouchFactor'),
+    prone_scale: number('idleProneFactor'),
+  }
+  if (Object.keys(sounds).length) item.sounds = sounds
+  if (Object.keys(ownSounds).length) item.own_sounds = ownSounds
+  // CoD2's off hand raises nothing, and fires no bullet: its gun keys say nothing of a throw.
+  for (const key of ['clipSize', 'maxAmmo', 'startAmmo', 'offhandClass', 'raiseTime', 'dropTime', 'quickRaiseTime', 'quickDropTime', 'damage', 'minDamage', 'aimDownSight']) read.add(key)
+  return { item, warnings: droppedWarning(file, read) }
+}
+
+// The projectile of a throwable or of a weapon firing one (`concepts/item-files/projectiles.md`): CoD2's grenade
+// falls, spinning, and a rocket flies straight; one of projImpactExplode bursts as it touches anything, another
+// bounces off, keeping the mean of its default parallel and perpendicular bounce, until its fuse burns. One of
+// projExplosionType none bursts only once it rests on the ground (g_missile_mp.c 157-160), which Raw Front 0.17
+// cannot wait for, so it bounces, whatever its projImpactExplode, and bursts by its fuse or the mod. It bursts
+// with radius damage whenever its explosionRadius is over 0, as G_ExplodeMissile does. A direct hit's damage is the
+// mod's. `model`, `trail_effect`, `touch_sound` and `burst_effect` are the paths of its files, each optional but
+// `model`.
+export function projectileOf(file, { number, flag, read, model, trail_effect, touch_sound, burst_effect }) {
+  const out = { model, speed: Math.min(300, metres(number('projectileSpeed'))) }
+  if (number('projectileSpeedUp')) out.upward_speed = Math.min(300, metres(number('projectileSpeedUp')))
+  if (typeOf(file) === 'grenade') {
+    out.gravity_scale = 1
+    out.spins_per_second = GRENADE_SPINS_PER_SECOND
+  }
+  const wobble = ['destabilizeDistance', 'destabilizationAngleMax', 'destabilizationBaseTime', 'destabilizationTimeReductionRatio'].map(number)
+  if (wobble[1] > 0 && wobble[2] > 0) {
+    // CoD2 makes a ratio of 0 or less a million (bg_weapons_load_obj.c 408-409), each next turn far later: Raw Front's most, 10.
+    out.wobble = { from_distance: metres(wobble[0]), max_degrees: Math.min(44.9, wobble[1]), interval_seconds: wobble[2], interval_scale: wobble[3] > 0 ? Math.min(10, wobble[3]) : 10 }
+  }
+  if (trail_effect) out.trail_effect = trail_effect
+  if (flag('projImpactExplode') && (file.projExplosionType ?? '').toLowerCase() !== 'none') out.touch = 'end'
+  else {
+    out.touch = 'bounce'
+    const [parallel, perpendicular] = [['parallelDefaultBounce', 0.5], ['perpendicularDefaultBounce', 0.25]].map(([key, cod]) => (key in file ? number(key) : cod))
+    out.bounce_speed_scale = toThousandth((parallel + perpendicular) / 2)
+    if (touch_sound) out.touch_sound = touch_sound
+  }
+  // CoD2's projectiles bounce off by surface: Raw Front's by one scale, the default's.
+  for (const key of Object.keys(file).filter((key) => /^(parallel|perpendicular)\w+Bounce$/.test(key))) read.add(key)
+  if (number('fuseTime') > 0) out.fuse_seconds = Math.min(30, number('fuseTime'))
+  if (number('explosionRadius') > 0) {
+    out.explosion = { radius: Math.min(50, metres(number('explosionRadius'))), damage: number('explosionInnerDamage'), min_damage: number('explosionOuterDamage') }
+  }
+  read.add('projExplosionType').add('projExplosionEffect').add('projTrailEffect').add('projectileDLight').add('projectileRed').add('projectileGreen').add('projectileBlue')
+  if (burst_effect) out.burst_effect = burst_effect
+  return out
 }
 
 const metres = (inches) => toMillimetre(inches * METRES_PER_INCH)

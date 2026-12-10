@@ -12,8 +12,12 @@ import { handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
 import { isMelee, aims, itemOf, whyLeftOut } from './item.js'
 import { convertWeaponSounds } from './weapon-sounds.js'
+import { convertWeaponEffects } from './weapon-effects.js'
 import { convertImage } from './image.js'
 import { luauModule } from './luau.js'
+
+// The height stock's kill feed draws its icons at, its WIDTHS' SOURCE (weapons/icons.shared.luau).
+const KILL_ICON_HEIGHT = 80
 
 // Each view animation (gunAnims') by the name Raw Front plays it as, the idle first: the weapon rests as the first
 // animation starts. `aimed` ones play with the sights up; `like` names the animation Raw Front plays in its place, so
@@ -105,15 +109,17 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
   }
 }
 
-// Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds (weapon-sounds.js) and
-// icons, and its item file `<mod>/weapons/<name>/<name>.item.luau`. `sounds` keeps the aliases converted, shared by
-// the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
+// Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds (weapon-sounds.js),
+// effects and projectile (weapon-effects.js) and icons, and its item file `<mod>/weapons/<name>/<name>.item.luau`.
+// `sounds` and `effects` keep the aliases and effects converted, shared by the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
 // converted says why in its warnings, and what an earlier run wrote of it is removed, so no item names a weapon gone.
-export function convertWeapon(weapon, search, paths, { tools, turn, sounds }) {
+// Its notes say its kill icon's width at stock's kill feed's 80 pixels high, for the mod's weapons/icons.shared.luau.
+export function convertWeapon(weapon, search, paths, { tools, turn, sounds, effects = new Map() }) {
   const name = weaponName(weapon)
   const leftOut = (why) => {
     for (const folder of [paths.content, paths.mod]) rmSync(join(folder, 'weapons', name), { recursive: true, force: true })
-    return { name, files: [], entries: [], warnings: [`${why}, left out`] }
+    for (const file of [`effects/${name}_trail.fx.json`, `effects/${name}_burst.fx.json`, `images/kill_${name}.png`]) rmSync(join(paths.content, file), { force: true })
+    return { name, files: [], entries: [], warnings: [`${why}, left out`], notes: [] }
   }
   const file = readWeaponFile(weapon, search)
   if (!file) return leftOut(`no weapon file weapons/mp/${weapon}`)
@@ -125,22 +131,28 @@ export function convertWeapon(weapon, search, paths, { tools, turn, sounds }) {
   } catch (error) {
     return leftOut(error.message)
   }
+  const fired = convertWeaponEffects(file, name, { search, content: paths.content, run: { effects, sounds } })
+  if (fired.why) return leftOut(fired.why)
   const { clips, lengths } = model
   const warnings = model.skipped.map((skipped) => `${skipped}, not drawn`)
   const heard = convertWeaponSounds(file, model, { search, content: paths.content, sounds })
-  const files = [...heard.files]
-  warnings.push(...heard.warnings)
-  for (const icon of new Set([file.hudIcon, file.killIcon].filter(Boolean))) {
-    const image = convertImage(icon, search, paths.content)
+  const files = [...heard.files, ...fired.files]
+  warnings.push(...heard.warnings, ...fired.warnings)
+  // Its kill icon as kill_<weapon>, the name Raw Front's kill feed draws once the mod's icons module lists its width
+  // (stock's weapons/icons.shared.luau, its WIDTHS at SOURCE pixels high).
+  const notes = []
+  for (const [icon, as] of [[file.hudIcon], [file.killIcon, `kill_${name}`]].filter(([icon]) => icon)) {
+    const image = convertImage(icon, search, paths.content, as)
     if (image.why) warnings.push(image.why)
     else files.push(image.file)
+    if (as && !image.why) notes.push(`kill icon ${image.path}: ${Math.round((KILL_ICON_HEIGHT * image.width) / image.height)} px wide at ${KILL_ICON_HEIGHT} high, for WIDTHS in the mod's weapons/icons.shared.luau`)
   }
-  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange })
+  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange, effects: fired.effects, projectile: fired.projectile })
   warnings.push(...itemWarnings)
   const itemPath = join(paths.mod, 'weapons', name, `${name}.item.luau`)
   mkdirSync(dirname(itemPath), { recursive: true })
   writeFileSync(itemPath, luauModule(`${file.displayName}, converted from CoD2's weapon file weapons/mp/${weapon} by cod2-server's rawfrontexport.`, item))
   files.push(itemPath, ...readdirSync(join(paths.content, 'weapons', name)).map((written) => join(paths.content, 'weapons', name, written)))
   const entries = [...sounds.values()].filter((converted) => !converted.why).map((converted) => converted.entry)
-  return { name, files, entries, warnings }
+  return { name, files, entries, warnings, notes }
 }

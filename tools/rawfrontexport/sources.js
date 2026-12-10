@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 import { relative, join } from 'node:path'
 
 // What an asset is made of; other reads, as sound aliases' tables, make no file.
-const SOURCE = /^(images|sound|xmodel|xmodelparts|xmodelsurfs|xanim|maps)\//i
+const SOURCE = /^(images|sound|xmodel|xmodelparts|xmodelsurfs|xanim|maps|fx)\//i
 
 // `search` noting the iwd or folder each source it reads comes from, in `read`.
 export function recording(search) {
