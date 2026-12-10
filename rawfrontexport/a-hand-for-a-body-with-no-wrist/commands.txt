@@ -1,0 +1,6 @@
+# in a scratch repo whose .rawfront-build holds 0.17
+node tools/rawfrontexport/rawfrontexport.js character zombie --out <repo>
+node tools/rawfrontexport/rawfrontexport.js character zk_gho --out <repo>
+rawfront-tools import content --out mod
+rawfront-tools screenshot characters/animations/run_forward --model mod/characters/zombie/zombie.model --frames 4 --yaw 200 -o zombie_run_after.png
+rawfront-tools screenshot characters/animations/run_forward --model mod/characters/zk_gho/zk_gho.model --frames 4 --yaw 200 -o zk_gho_run_after.png
