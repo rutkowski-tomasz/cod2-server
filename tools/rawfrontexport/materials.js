@@ -15,10 +15,10 @@ const TOOL = /^(caulk|clip|nodraw|hint|skip|trigger|portal|lightgrid|ladder|mant
 
 // Gives `material(name)`: what the material `name` is, read without writing anything — `{ skip, why }` for one not
 // drawn: a tool, the sky (with its `image`), a decal, a blend glTF cannot say or a missing material; else its
-// `image`, `isWater` and `isBlend`, whether it blends over what is behind it. And `look(name)`: how to draw it in a
-// glTF — its image's file in `folder`, written once, its alpha mode, cutoff, colour, whether it is unlit and its
-// image's `reference` brightness for its glow (`referencesOf`) — or `{ skip, why }`, its image missing too. Also the
-// files written.
+// `image`, `isWater`, `isBlend`, whether it blends over what is behind it, and `isTwoSided`, whether CoD2 draws both
+// sides of its triangles. And `look(name)`: how to draw it in a glTF — its image's file in `folder`, written once, its
+// alpha mode, cutoff, colour, whether it is unlit or two-sided and its image's `reference` brightness for its glow
+// (`referencesOf`) — or `{ skip, why }`, its image missing too. Also the files written.
 export function materials(search, folder) {
   const read = new Map()
   const drawn = new Map()
@@ -38,28 +38,28 @@ export function materials(search, folder) {
     const buf = search.read(`materials/${name}`)
     const parsed = buf && parseMaterial(buf)
     if (!parsed) return { skip: 'missing', why: buf ? 'its material does not read' : 'no such material' }
-    const { techset, image } = parsed
+    const { techset, image, isTwoSided } = parsed
     if (techset === 'sky' || /^sky/.test(name)) return { skip: 'sky', image }
     if (techset.startsWith('tools')) return { skip: 'tool' }
     if (/decal/.test(name) || /decal/.test(techset)) return { skip: 'decal', why: 'a decal' }
     if (techset.includes('multiply') || /(^|_)add(_|$)/.test(techset)) return { skip: 'blend', why: 'a multiply or add blend' }
     if (image.startsWith('$')) return { skip: 'missing', why: `its image ${image} is missing` }
     const isWater = /water/.test(techset) || /^water/.test(name)
-    return { image, techset, isWater, isBlend: !isWater && /(^|_)blend(_|$)/.test(techset) }
+    return { image, techset, isTwoSided, isWater, isBlend: !isWater && /(^|_)blend(_|$)/.test(techset) }
   }
   function lookOf(name) {
     const described = material(name)
     if (described.skip) return described
-    const { techset, isWater, isBlend } = described
+    const { techset, isTwoSided, isWater, isBlend } = described
     const image = writeImage(described.image)
     if (!image) return { skip: 'missing', why: `its image ${described.image} is missing` }
-    const blended = { name, image: image.file, alpha: 'BLEND', reference: image.reference.blended }
+    const blended = { name, image: image.file, alpha: 'BLEND', isTwoSided, reference: image.reference.blended }
     if (isWater) return { ...blended, color: [1, 1, 1, WATER_OPACITY] }
     if (isBlend) return blended
     // A replace techset draws opaque whatever its image's alpha, as mapview does.
     const cut = techset.includes('alphatest') || (image.hasAlpha && !/(^|_)replace(_|$)/.test(techset))
     const unlit = techset.startsWith('unlit')
-    const look = { name, image: image.file, unlit }
+    const look = { name, image: image.file, unlit, isTwoSided }
     return cut ? { ...look, alpha: 'MASK', cutoff: ALPHA_CUTOFF, reference: image.reference.cut } : { ...look, alpha: 'OPAQUE', reference: image.reference.opaque }
   }
   function writeImage(image) {

@@ -10,7 +10,7 @@ import { merge } from './surfaces.js'
 export const propName = (xmodel) => assetName(xmodel.replace(/^xmodel\//i, ''))
 
 // Writes `folder/<name>.gltf` of the xmodel `xmodel`, its drawn meshes stopping nothing, as a map's collision comes
-// from its brushes; its see-through materials drawn from both sides, as CoD2 draws a model's. Gives the files written,
+// from its brushes; its see-through and two-sided materials drawn from both sides, as CoD2 draws a model's. Gives the files written,
 // the materials it skipped, each with why, and whether it draws anything; null when the model is missing.
 export function writeStaticModel(xmodel, folder, search) {
   const rig = readRig([xmodel], search)
@@ -29,7 +29,7 @@ export function writeStaticSurfaces(surfaces, path, search) {
       if (drawn.skip !== 'tool') skipped.add(`${material}: ${drawn.why ?? drawn.skip}`)
       continue
     }
-    const mesh = gltf.mesh(material, [{ ...merge(group), material: gltf.material({ ...drawn, doubleSided: drawn.alpha !== 'OPAQUE' }) }])
+    const mesh = gltf.mesh(material, [{ ...merge(group), material: gltf.material({ ...drawn, doubleSided: drawn.alpha !== 'OPAQUE' || drawn.isTwoSided }) }])
     if (mesh !== null) gltf.node({ name: material, mesh, extras: { solid: false } })
   }
   const written = gltf.write(path)

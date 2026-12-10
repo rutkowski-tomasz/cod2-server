@@ -26,6 +26,9 @@ export function parseMaterial(buf) {
     atlasRows: buf[0x0f] || 1,
     blend: techset.includes('distortion') ? 'distortion' : techset.includes('_add') ? 'add' : techset.includes('multiply') ? 'multiply' : 'blend',
     feather: techset.includes('zfeather'),
+    // Its state bits' cull mode, bits 14 and 15 of the first (GFXS0_CULL_*): 1 culls nothing, as stock's foliage,
+    // barbed wire and nL's sig_mp, whose triangles face both ways.
+    isTwoSided: ((buf.readUInt32LE(0x2c) >> 14) & 3) === 1,
   }
 }
 

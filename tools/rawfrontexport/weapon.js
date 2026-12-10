@@ -6,11 +6,11 @@ import { join, dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { readRig } from '../shared/xmodel.js'
 import { readWeaponFile, xmodelPath, gunAnims } from '../mapview/bundle.js'
-import { withLocalNormals, joinRigs, writeSkinned } from './skinned.js'
-import { poseAt, compose, invert } from './pose.js'
+import { withLocalNormals, joinRigs, writeSkinned, modelQuaternion } from './skinned.js'
+import { poseAt, compose, invert, keyAt } from './pose.js'
 import { handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
-import { isMelee, aims, itemOf, whyLeftOut } from './item.js'
+import { isMelee, aims, isThrowable, itemOf, whyLeftOut } from './item.js'
 import { convertWeaponSounds } from './weapon-sounds.js'
 import { convertWeaponEffects } from './weapon-effects.js'
 import { convertImage } from './image.js'
@@ -48,6 +48,50 @@ export function clipsOf(file, anims) {
     .filter((clip) => !clip.like || file[clip.key] !== file[clip.like])
 }
 
+// The joint `rawfront-tools convert --weapon` takes as the weapon in the joined rig `bones` (joinRigs'), whose bones
+// from `hands` on are the gun's own: the gun's one bone hanging from the hands' tag_weapon, as the MP40's j_gun; else
+// tag_weapon itself. Convert keeps only the meshes below that joint and drops the rest as the player's arms, and
+// sig_mp's viewmodel_sg552 hangs j_bolt, j_clip, j_gun and its tags from tag_weapon side by side.
+export function weaponJoint(bones, hands) {
+  const tag = bones.findIndex((bone) => bone.name === 'tag_weapon')
+  const onTag = bones.map((_, i) => i).filter((i) => i >= hands && bones[i].parent === tag)
+  return onTag.length === 1 ? onTag[0] : tag
+}
+
+// `anims` (gunAnims') with a throwable's idle the first pose of its holdFire: CoD2 never shows a throwable's idle, its
+// key playing holdFire at once, and its hands rest out of sight in it, the German grenade's behind the eye. Convert
+// holds the right hand where Raw Front holds every weapon as the idle starts, so a throwable rests as CoD2 first shows
+// it.
+export function withThrowableRest(file, anims) {
+  if (!isThrowable(file) || !anims.holdFire) return anims
+  const first = (keys, size) => keys && { frames: [0], values: keyAt(keys, 0, size) }
+  const bones = anims.holdFire.bones.map((bone) => ({ name: bone.name, rotations: first(bone.rotations, 4), translations: first(bone.translations, 3) }))
+  return { ...anims, idle: { ...anims.holdFire, frames: 1, bones } }
+}
+
+// The turn, degrees about x, then y, then z (Raw Front's `animation_source::turn_of`), that `rawfront-tools convert`
+// gives a throwable: `turn`, after the weapon joint's turn from the eye, both at the idle's start (`eye` the hands'
+// tag_view, `joint` the weapon's, poseAt's). Convert faces the model the way the weapon joint faces at rest, and a gun's
+// faces the eye's way (the MP40's within 1°), but a grenade's is turned 57° to 66° from it: the throwable came out turned
+// so, its hold and throw swinging it out of sight. So the model faces the eye's way, as CoD2 moves it before the eye.
+export function heldTurn(turn, eye, joint) {
+  const [x, y, z, w] = compose(quaternionTurn(turn), { rotation: modelQuaternion(compose(invert(eye), joint).rotation), translation: [0, 0, 0] }).rotation
+  const degrees = (radians) => (radians * 180) / Math.PI
+  return [
+    degrees(Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))),
+    degrees(Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x))))),
+    degrees(Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))),
+  ]
+}
+
+// `turn`'s degrees about x, then y, then z as a turn `{ rotation, translation }`, as `animation_source::turn_of` reads
+// them: about z, then y, then x, each about the axes the one before left.
+function quaternionTurn(turn) {
+  const [x, y, z] = turn.map((degrees) => (degrees * Math.PI) / 360)
+  const about = (axis, half) => ({ rotation: axis.map((k) => k * Math.sin(half)).concat(Math.cos(half)), translation: [0, 0, 0] })
+  return compose(compose(about([0, 0, 1], z), about([0, 1, 0], y)), about([1, 0, 0], x))
+}
+
 // The name Raw Front's files give the weapon `weapon`: mp40_mp is mp40.
 export const weaponName = (weapon) => assetName(weapon.replace(/_mp$/i, ''))
 
@@ -62,10 +106,10 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
   const gun = readRig([xmodelPath(file.gunModel)], search)
   if (!hands || !gun) throw new Error(`its model ${hands ? file.gunModel : file.handModel} is missing`)
   const rig = joinRigs(withLocalNormals(hands), withLocalNormals(gun), 'tag_weapon')
-  const root = gun.bones[0].name
-  const rootIndex = hands.bones.length
+  const rootIndex = weaponJoint(rig.bones, hands.bones.length)
+  const root = rig.bones[rootIndex].name
 
-  const anims = gunAnims(file, search)
+  const anims = withThrowableRest(file, gunAnims(file, search))
   const clips = clipsOf(file, anims)
   const markers = ['tag_flash', 'tag_brass'].filter((tag) => rig.bones.some((b) => b.name === tag))
     .map((tag) => ({ name: tag === 'tag_flash' ? 'muzzle' : 'ejection', bone: tag }))
@@ -90,13 +134,14 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
       ...rig,
       markers,
       bindAnim: anims.idle,
-      rigid: gun.bones.map((bone) => bone.name),
+      rigid: rig.bones.slice(hands.bones.length).map((bone) => bone.name),
       clips: clips.map((clip) => ({ name: clip.name, anim: anims[clip.anim], view: clip.isAimed ? view : null })),
     }, search)
     const joints = Object.fromEntries(Object.entries(handsSkeleton()).filter(([, joint]) => typeof joint !== 'string' || written.joints.includes(joint)))
     writeFileSync(join(folder, `${name}.skeleton.jsonc`), skeletonFile(joints))
     const converting = join(folder, 'content', 'weapons', name)
-    const run = spawnSync(tools, ['convert', source, '--weapon', root, '--turn', turn.join(','), '--out', converting], { cwd: repo, encoding: 'utf8' })
+    const turned = isThrowable(file) ? heldTurn(turn, idle[0], idle[rootIndex]) : turn
+    const run = spawnSync(tools, ['convert', source, '--weapon', root, '--turn', turned.map((degrees) => +degrees.toFixed(2)).join(','), '--out', converting], { cwd: repo, encoding: 'utf8' })
     if (run.status !== 0) throw new Error(`${tools} convert failed: ${run.error?.message ?? `${run.stdout}${run.stderr}`.trim()}`)
     const out = join(content, 'weapons', name)
     rmSync(out, { recursive: true, force: true })
