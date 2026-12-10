@@ -46,7 +46,8 @@ export function convertCharacter(skin, search, content) {
     const rig = readRig([xmodelPath(body)], search)
     const name = assetName(body)
     const folder = join(content, 'characters', name)
-    keep(rig && writeHumanoid(join(folder, `${name}.gltf`), withLocalNormals(rig), bodySkeleton(), { keep: rig.bones.map((b) => b.name) }, search), body)
+    const bones = rig?.bones.map((b) => b.name)
+    keep(rig && writeHumanoid(join(folder, `${name}.gltf`), withLocalNormals(rig), bodySkeleton(bones), { keep: bones }, search), body)
   }
   // A head and a hat sit on the first body as CoD2 attaches them, from its head joint.
   const body = skin.bodies[0]
