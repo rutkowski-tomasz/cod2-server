@@ -7,7 +7,8 @@ import { join, dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
-import { convertWeapon, clipsOf, weaponJoint, heldTurn, withThrowableRest } from './weapon.js'
+import { convertWeapon, clipsOf, weaponJoint, withNamedBones, heldTurn, withThrowableRest } from './weapon.js'
+import { turnOf, degreesOf } from './pose.js'
 import { joinRigs, rigidPieces } from './skinned.js'
 import { parseMaterial } from '../shared/material.js'
 import { itemOf } from './item.js'
@@ -212,11 +213,16 @@ const HANDS = { bones: [bone('tag_view'), bone('tag_torso', 0), bone('tag_weapon
 test('a gun of one root is weapon by it; one of several by tag_weapon, so convert keeps its body', () => {
   const mp40 = { bones: [bone('j_gun'), bone('j_bolt', 0), bone('j_clip', 0)], surfaces: [] }
   const joined = joinRigs(HANDS, mp40, 'tag_weapon')
-  assert.equal(joined.bones[weaponJoint(joined.bones, 3)].name, 'j_gun')
+  assert.equal(joined.bones[weaponJoint(joined, HANDS)].name, 'j_gun')
   // sig_mp's viewmodel_sg552: its bolt first, its body beside it, and a tag_weapon of its own.
   const sig = { bones: [bone('j_bolt'), bone('j_clip'), bone('j_gun'), bone('tag_flash'), bone('tag_weapon')], surfaces: [] }
   const sigJoined = joinRigs(HANDS, sig, 'tag_weapon')
-  assert.equal(sigJoined.bones[weaponJoint(sigJoined.bones, 3)].name, 'tag_weapon')
+  assert.equal(sigJoined.bones[weaponJoint(sigJoined, HANDS)].name, 'tag_weapon')
+  // One root, but a surface on tag_weapon beside it, which convert would drop under j_gun.
+  const beside = { bones: [bone('j_gun')], surfaces: [{ skinIndices: [0, 0, 0, 0], skinWeights: [1, 0, 0, 0] }] }
+  const besideJoined = joinRigs(HANDS, beside, 'tag_weapon')
+  besideJoined.surfaces[0] = { skinIndices: [2, 3, 0, 0], skinWeights: [0.5, 0.5, 0, 0] }
+  assert.equal(besideJoined.bones[weaponJoint(besideJoined, HANDS)].name, 'tag_weapon')
 })
 
 test('a gun bone named as one of the hands\' is that bone, as saw_mp brings its own tag_view to tag_weapon', () => {
@@ -228,7 +234,7 @@ test('a gun bone named as one of the hands\' is that bone, as saw_mp brings its 
   assert.deepEqual(joined.bones.map((b) => b.name), ['tag_view', 'tag_torso', 'tag_weapon', 'j_gun'])
   assert.equal(joined.bones[3].parent, 2)
   assert.deepEqual(joined.surfaces[0].skinIndices, [3, 3, 3, 3])
-  assert.equal(joined.bones[weaponJoint(joined.bones, 3)].name, 'j_gun')
+  assert.equal(joined.bones[weaponJoint(joined, HANDS)].name, 'j_gun')
 })
 
 test('a surface on two of a gun\'s bones hangs a piece from each, each triangle from the bone it follows most', () => {
@@ -261,6 +267,8 @@ test('a throwable faces the eye\'s way: its turn is the weapon joint\'s from the
   assert.deepEqual(heldTurn([0, 10, 0], still, turned).map((d) => +d.toFixed(6) + 0), [0, 55, 0])
   // Only its turn from the eye counts: an eye turned with it gives none.
   assert.deepEqual(heldTurn([0, 0, 0], turned, turned).map((d) => +d.toFixed(6) + 0), [0, 0, 0])
+  // The configured turn first: 90° about x, then the joint's 45° about y, is 45° about z after 90° about x.
+  assert.deepEqual(heldTurn([90, 0, 0], still, turned).map((d) => +d.toFixed(6) + 0), [90, 0, 45])
 })
 
 test('a material whose state bits cull nothing is two-sided', () => {
@@ -290,4 +298,17 @@ test('a throwable rests as its holdFire starts, a gun as its idle', () => {
   assert.deepEqual(rested.idle.bones, [{ name: 'j_gun', rotations: undefined, translations: { frames: [0], values: [1, 2, 3] } }])
   assert.equal(rested.idle.frames, 1)
   assert.equal(withThrowableRest({ weaponType: 'bullet' }, { idle, holdFire }).idle, idle)
+})
+
+test('a turn\'s degrees about x, then y, then z come back from its quaternion', () => {
+  for (const turn of [[0, 0, 0], [90, 0, 0], [10, 20, 30], [-45, 60, 170], [0, -80, -90]]) {
+    assert.deepEqual(degreesOf(turnOf(turn).rotation).map((d) => +d.toFixed(6) + 0), turn)
+  }
+})
+
+test('a gun bone CoD2 left unnamed is named, so convert takes it as the weapon joint', () => {
+  const axe = { bones: [bone(''), bone('', 0), bone('tag_flash', 0)], surfaces: [] }
+  assert.deepEqual(withNamedBones(axe).bones.map((b) => b.name), ['gun', 'gun_1', 'tag_flash'])
+  const joined = joinRigs(HANDS, withNamedBones(axe), 'tag_weapon')
+  assert.equal(joined.bones[weaponJoint(joined, HANDS)].name, 'gun')
 })

@@ -83,7 +83,7 @@ export function writeSkinned(path, { bones, surfaces, markers = [], clips = [], 
       if (drawn.skip !== 'tool') skipped.add(`${material}: ${drawn.why ?? drawn.skip}`)
       continue
     }
-    const gltfMaterial = gltf.material({ ...drawn, doubleSided: drawn.alpha !== 'OPAQUE' || drawn.isTwoSided })
+    const gltfMaterial = gltf.material(drawn)
     const [held, bent] = partition(group, (s) => weightedBones(s).every((bone) => rigid.includes(bones[bone].name)))
     for (const [bone, pieces] of Map.groupBy(held.flatMap((s) => rigidPieces(s, bind)), (piece) => piece.bone)) {
       const mesh = gltf.mesh(`${material}_${bones[bone].name}`, [{ ...merge(pieces), material: gltfMaterial }])

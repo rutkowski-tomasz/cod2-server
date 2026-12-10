@@ -40,6 +40,24 @@ export function invert({ rotation, translation }) {
   return { rotation: back, translation: rotate(back, translation).map((x) => -x) }
 }
 
+// The turn `turn`, degrees about x, then y, then z, as Raw Front's `animation_source::turn_of` reads them: about z,
+// then y, then x, each about the axes the one before left.
+export function turnOf(turn) {
+  const [x, y, z] = turn.map((degrees) => (degrees * Math.PI) / 360)
+  const about = (axis, half) => ({ rotation: axis.map((k) => k * Math.sin(half)).concat(Math.cos(half)), translation: [0, 0, 0] })
+  return compose(compose(about([0, 0, 1], z), about([0, 1, 0], y)), about([1, 0, 0], x))
+}
+
+// The degrees about x, then y, then z of the turn `rotation`, as turnOf takes them.
+export function degreesOf([x, y, z, w]) {
+  const degrees = (radians) => (radians * 180) / Math.PI
+  return [
+    degrees(Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))),
+    degrees(Math.asin(Math.max(-1, Math.min(1, 2 * (w * y - z * x))))),
+    degrees(Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))),
+  ]
+}
+
 export const conjugate = ([x, y, z, w]) => [-x, -y, -z, w]
 export const add = (a, b) => a.map((x, k) => x + b[k])
 

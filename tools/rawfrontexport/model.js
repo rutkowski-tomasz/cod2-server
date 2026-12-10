@@ -29,7 +29,7 @@ export function writeStaticSurfaces(surfaces, path, search) {
       if (drawn.skip !== 'tool') skipped.add(`${material}: ${drawn.why ?? drawn.skip}`)
       continue
     }
-    const mesh = gltf.mesh(material, [{ ...merge(group), material: gltf.material({ ...drawn, doubleSided: drawn.alpha !== 'OPAQUE' || drawn.isTwoSided }) }])
+    const mesh = gltf.mesh(material, [{ ...merge(group), material: gltf.material(drawn) }])
     if (mesh !== null) gltf.node({ name: material, mesh, extras: { solid: false } })
   }
   const written = gltf.write(path)
