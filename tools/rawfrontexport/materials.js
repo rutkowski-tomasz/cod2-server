@@ -5,7 +5,7 @@ import { parseMaterial } from '../shared/material.js'
 import { decodeIwi } from '../shared/iwi.js'
 import { encodePng } from '../shared/png.js'
 import { uniqueName } from './names.js'
-import { REFERENCE_SHARE, luma } from './light.js'
+import { referencesOf } from './light.js'
 
 // Where an alpha-tested image is cut, as mapview cuts it.
 const ALPHA_CUTOFF = 0.4
@@ -68,7 +68,7 @@ export function materials(search, folder) {
       const decoded = writeIwiPng(search, image, join(folder, `${name}.png`))
       if (decoded) files.push(join(folder, `${name}.png`))
       else taken.delete(name)
-      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba), reference: referencesOf(decoded.rgba) })
+      written.set(image, decoded && { file: `${name}.png`, hasAlpha: hasAlpha(decoded.rgba), reference: referencesOf(decoded.rgba, ALPHA_CUTOFF) })
     }
     return written.get(image)
   }
@@ -83,31 +83,6 @@ export function writeIwiPng(search, image, path) {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, encodePng(decoded.width, decoded.height, decoded.rgba))
   return decoded
-}
-
-// The brightness of an image's REFERENCE_SHARE texel (0 to 1, sRGB-encoded), as each way of drawing it shows its
-// texels: `opaque` all of them, `cut` those its alpha keeps at ALPHA_CUTOFF, `blended` each as much as its alpha.
-export function referencesOf(rgba) {
-  const counts = { opaque: new Float64Array(256), cut: new Float64Array(256), blended: new Float64Array(256) }
-  for (let i = 0; i < rgba.length; i += 4) {
-    const brightness = Math.round(luma([rgba[i], rgba[i + 1], rgba[i + 2]]))
-    const alpha = rgba[i + 3] / 255
-    counts.opaque[brightness] += 1
-    if (alpha >= ALPHA_CUTOFF) counts.cut[brightness] += 1
-    counts.blended[brightness] += alpha
-  }
-  return Object.fromEntries(Object.entries(counts).map(([way, count]) => [way, shareAt(count, REFERENCE_SHARE)]))
-}
-
-// The brightness, 0 to 1, that `share` of the texels counted by brightness in `count` are at or below.
-function shareAt(count, share) {
-  const total = count.reduce((sum, part) => sum + part, 0)
-  let below = 0
-  for (let brightness = 0; brightness < 256; brightness++) {
-    below += count[brightness]
-    if (total > 0 && below >= share * total) return brightness / 255
-  }
-  return 0
 }
 
 function hasAlpha(rgba) {

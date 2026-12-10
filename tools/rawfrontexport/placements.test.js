@@ -78,7 +78,7 @@ test('maps not converted get no module and no rotation row, so the mod never pic
   const { files, warnings } = convertPlacements(folder, { mod }, ['mp_one', 'mp_empty'], ['mp_empty', 'mp_typo'])
   assert.deepEqual(files, [join(mod, 'maps/mp_empty/placements.server.luau'), join(mod, 'rotation.server.luau')])
   assert.ok(warnings.includes('1 map not converted, its rows skipped (2 hq, 1 mystery_box, 1 surprise_box, 2 waypoint, 2 edge, 1 camp_node, 1 camp_group_stage, 1 rotation): mp_one'))
-  assert.ok(warnings.includes('mp_typo: not in the library, so not written'))
+  assert.ok(warnings.includes('mp_typo: not in the library, so no placements written'))
   assert.deepEqual(entries(join(mod, 'rotation.server.luau')), [])
   assert.ok(!existsSync(join(mod, 'maps/mp_one')))
 })

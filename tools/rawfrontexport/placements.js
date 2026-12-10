@@ -72,7 +72,7 @@ export function convertPlacements(folder, { mod }, libraryMaps, convertedMaps = 
     for (const map of notConverted) for (const [what, count] of skipped.get(map)) total.set(what, (total.get(what) ?? 0) + count)
     warnings.push(`${notConverted.length} map${notConverted.length === 1 ? '' : 's'} not converted, ${notConverted.length === 1 ? 'its' : 'their'} rows skipped (${rowsOf(total)}): ${notConverted.join(', ')}`)
   }
-  for (const map of converted) if (!library.has(map)) warnings.push(`${map}: not in the library, so not written`)
+  for (const map of converted) if (!library.has(map)) warnings.push(`${map}: not in the library, so no placements written`)
 
   const files = []
   for (const map of [...library].filter(hasMap).sort()) {

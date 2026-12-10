@@ -76,7 +76,6 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
     floor: floorFinder(bsp.models[0].brushes, bsp.collisionTriangles),
     props: new Map(),
     partFiles: new Set(['world']),
-    lightsWithoutRadius: 0,
   }
   map.ambient = mapAmbient(worldspawn, bsp.lightmaps.length > 0 ? lightmapLight(bsp.models[0], bsp.vertex, bsp.lightmaps, looks) : undefined)
   const objects = []
@@ -104,7 +103,6 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   }
   map.files.push(...looks.files)
   for (const [material, look] of map.skipped) if (look.why && !map.drawn.has(material)) map.warnings.push(`${material}: ${look.why}, not drawn`)
-  if (map.lightsWithoutRadius) map.warnings.push(`left out: ${map.lightsWithoutRadius} light${map.lightsWithoutRadius === 1 ? "" : "s"} without a radius, as cod2rad compiles none`)
   if (unconverted.size) map.warnings.push(`left out: ${[...unconverted].map(([classname, count]) => `${count} ${classname}`).join(', ')}`)
 
   nameCopiesApart(objects, new Set(Object.values(SPAWNS)))
@@ -162,10 +160,10 @@ function scriptOrigin({ keys, origin }) {
   return { kind: 'marker', name: keys.targetname, position: metres(origin), yaw: yawOf(yawOfEntity(keys)) }
 }
 
-// A light as a point lamp; none without a `radius`, as cod2rad compiles no light from one.
-function lamp({ keys, origin }, map) {
-  if (!keys.radius) {
-    map.lightsWithoutRadius++
+// A light as a point lamp; none without a `radius`, as cod2rad compiles no light from one, warned of in `map`.
+export function lamp({ keys, origin }, map) {
+  if (!(+keys.radius > 0)) {
+    map.warnings.push(`light at ${origin.join(' ')}: no radius, left out, as cod2rad compiles none`)
     return null
   }
   const range = +keys.radius * METRES_PER_INCH

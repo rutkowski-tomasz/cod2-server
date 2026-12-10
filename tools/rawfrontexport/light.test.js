@@ -1,8 +1,7 @@
 // node --test tools/rawfrontexport/*.test.js: the glow standing for CoD2's light that Raw Front 0.17 has none for.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FULLBRIGHT, mapAmbient, lightmapLight, glowOf, linear, toneMapped, luma } from './light.js'
-import { referencesOf } from './materials.js'
+import { FULLBRIGHT, mapAmbient, lightmapLight, glowOf, linear, toneMapped, luma, referencesOf } from './light.js'
 
 const shaded = { floor: [0, 0, 0], sunShare: 0 }
 
@@ -50,14 +49,14 @@ test('a glow tone maps an image\'s reference to it times the ambient\'s brightne
 test('a grey texel on a coloured image stays grey: the glow is one number times the ambient\'s hue', () => {
   // A red image with grey marks, under a grey ambient.
   const rgba = Buffer.from(Array.from({ length: 100 }, (_, i) => (i < 80 ? [200, 30, 30, 255] : [128, 128, 128, 255])).flat())
-  const [red, green, blue] = glowOf(referencesOf(rgba).opaque, [0.2, 0.2, 0.2])
+  const [red, green, blue] = glowOf(referencesOf(rgba, 0.4).opaque, [0.2, 0.2, 0.2])
   assert.ok(red === green && green === blue)
 })
 
 test('a cut image\'s reference counts only the texels its cutoff keeps, a blend\'s each by its alpha', () => {
   // Half white and seen through, half black and opaque.
   const rgba = Buffer.from(Array.from({ length: 100 }, (_, i) => (i < 50 ? [255, 255, 255, 0] : [0, 0, 0, 255])).flat())
-  const { opaque, cut, blended } = referencesOf(rgba)
+  const { opaque, cut, blended } = referencesOf(rgba, 0.4)
   assert.equal(opaque, 1)
   assert.equal(cut, 0)
   assert.equal(blended, 0)

@@ -19,7 +19,7 @@ const AMBIENT_LEAST = 0.1
 const SUNLIT_SHARE = 0.23
 // The brightness of an image's texels its glow is reckoned from: the one brighter than this share of them. Brighter
 // than the mean, so a dark image with bright marks (mp_throne's digits) does not glow its marks past white.
-export const REFERENCE_SHARE = 0.75
+const REFERENCE_SHARE = 0.75
 // The most of white the glow brings a colour to, as the tone map reaches 1 only at infinite light.
 const MOST_SHOWN = 0.95
 
@@ -53,12 +53,12 @@ export function lightmapLight(model, vertex, lightmaps, looks) {
   const samples = []
   for (const soup of model.soups) {
     if (soup.lightmap < 0 || looks.material(soup.material).skip) continue
-    const pages = lightmaps[soup.lightmap]
+    const [red, green, blue, sun] = lightmaps[soup.lightmap]
     for (const triangle of soup.triangles) {
       const corners = triangle.map(vertex)
       const [u, v] = [0, 1].map((axis) => corners.reduce((sum, corner) => sum + corner.lmuv[axis], 0) / 3)
-      const light = pages.slice(0, 3).map((page) => texel(page, u, v).reduce((sum, part) => sum + part, 0) / 4 / 255)
-      samples.push({ light, sun: texel(pages[3], u, v)[0] / 255, area: triangleArea(corners.map((corner) => corner.position)) })
+      const light = [red, green, blue].map((page) => texel(page, u, v).reduce((sum, part) => sum + part, 0) / 4 / 255)
+      samples.push({ light, sun: texel(sun, u, v)[0] / 255, area: triangleArea(corners.map((corner) => corner.position)) })
     }
   }
   const total = samples.reduce((sum, sample) => sum + sample.area, 0)
@@ -82,6 +82,31 @@ function texel(page, u, v) {
 }
 
 export const triangleArea = (points) => Math.hypot(...newell(points)) / 2
+
+// The brightness of an image's REFERENCE_SHARE texel (0 to 1, sRGB-encoded), as each way of drawing it shows its
+// texels: `opaque` all of them, `cut` those whose alpha is `cutoff` or more, `blended` each as much as its alpha.
+export function referencesOf(rgba, cutoff) {
+  const counts = { opaque: new Float64Array(256), cut: new Float64Array(256), blended: new Float64Array(256) }
+  for (let i = 0; i < rgba.length; i += 4) {
+    const brightness = Math.round(luma([rgba[i], rgba[i + 1], rgba[i + 2]]))
+    const alpha = rgba[i + 3] / 255
+    counts.opaque[brightness] += 1
+    if (alpha >= cutoff) counts.cut[brightness] += 1
+    counts.blended[brightness] += alpha
+  }
+  return Object.fromEntries(Object.entries(counts).map(([way, count]) => [way, shareAt(count, REFERENCE_SHARE)]))
+}
+
+// The brightness, 0 to 1, that `share` of the texels counted by brightness in `count` are at or below.
+function shareAt(count, share) {
+  const total = count.reduce((sum, part) => sum + part, 0)
+  let below = 0
+  for (let brightness = 0; brightness < 256; brightness++) {
+    below += count[brightness]
+    if (total > 0 && below >= share * total) return brightness / 255
+  }
+  return 0
+}
 
 // How much a surface glows its image, [r, g, b], to show what the `ambient` light, [r, g, b], shows of it in CoD2, its
 // image's REFERENCE_SHARE texel `reference` bright (0 to 1, sRGB-encoded). CoD2 multiplies the sRGB colour by its light,
