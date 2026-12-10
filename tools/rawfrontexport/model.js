@@ -18,8 +18,9 @@ export function writeStaticModel(xmodel, folder, search) {
   return rig && writeStaticSurfaces(rig.surfaces, join(folder, `${propName(xmodel)}.gltf`), search)
 }
 
-// writeStaticModel's of readRig's `surfaces`, as `path`.
-export function writeStaticSurfaces(surfaces, path, search) {
+// writeStaticModel's of readRig's `surfaces`, as `path`, with `markers`: empty nodes, each `{ name, translation,
+// rotation }` in Raw Front's axes and metres.
+export function writeStaticSurfaces(surfaces, path, search, markers = []) {
   const folder = dirname(path)
   const gltf = new Gltf()
   const { look, files } = materials(search, folder)
@@ -35,6 +36,7 @@ export function writeStaticSurfaces(surfaces, path, search) {
     const mesh = gltf.mesh(material, [{ ...merge(group), material: gltf.material(drawn) }])
     if (mesh !== null) gltf.node({ name: material, mesh, extras: { solid: false } })
   }
+  for (const marker of markers) gltf.node(marker)
   const written = gltf.write(path)
   return { files: [...(written ?? []), ...files], skipped: [...skipped], defaulted: [...defaulted], isDrawn: written !== null }
 }

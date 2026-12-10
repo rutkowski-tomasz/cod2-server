@@ -7,10 +7,12 @@ import { spawnSync } from 'node:child_process'
 import { readRig } from '../shared/xmodel.js'
 import { readWeaponFile, xmodelPath, gunAnims } from '../mapview/bundle.js'
 import { withLocalNormals, joinRigs, writeSkinned, modelQuaternion } from './skinned.js'
+import { writeStaticSurfaces } from './model.js'
+import { modelPoint } from './axes.js'
 import { poseAt, compose, invert, keyAt, turnOf, degreesOf } from './pose.js'
 import { handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
-import { isMelee, aims, isThrowable, itemOf, whyLeftOut } from './item.js'
+import { isMelee, aims, isThrowable, isTurret, itemOf, whyLeftOut } from './item.js'
 import { convertWeaponSounds } from './weapon-sounds.js'
 import { convertWeaponEffects } from './weapon-effects.js'
 import { convertImage } from './image.js'
@@ -150,6 +152,25 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
   }
 }
 
+// A turret's model, the xmodel `xmodel` a script places it as (nL's browning.gsc sets weapon_30cal on its
+// 30cal_stand_mp), as the static `<content>/weapons/<name>/<name>.gltf`: the mod places it and turns it with its
+// gunner, who holds its item out of sight, so the item names it but never draws it. Its `muzzle` marker is at
+// tag_flash, and its `grip` at its origin, the pivot it turns on, as an item's model needs one. Gives the files written
+// and the materials skipped; throws on a missing model or one that draws nothing.
+export function convertTurretModel(name, xmodel, search, content) {
+  const rig = readRig([xmodelPath(xmodel)], search)
+  if (!rig) throw new Error(`its model ${xmodel} is missing`)
+  const pose = poseAt(rig.bones, null, 0)
+  const flash = rig.bones.findIndex((bone) => bone.name === 'tag_flash')
+  const markers = [{ name: 'grip' }]
+  if (flash >= 0) markers.push({ name: 'muzzle', translation: modelPoint(pose[flash].translation), rotation: modelQuaternion(pose[flash].rotation) })
+  const folder = join(content, 'weapons', name)
+  rmSync(folder, { recursive: true, force: true })
+  const written = writeStaticSurfaces(rig.surfaces, join(folder, `${name}.gltf`), search, markers)
+  if (!written.isDrawn) throw new Error(`its model ${xmodel} draws nothing`)
+  return { clips: [], anims: {}, lengths: {}, skipped: written.skipped }
+}
+
 const MAX_AMMO_HEAD = `-- Written by cod2-server's rawfrontexport: each converted weapon's maxAmmo, by its item's name, the most rounds
 -- CoD2 lets a player hold of it besides its magazine, which its HUD reads for low ammo (cg_newDraw_mp.c's
 -- CG_CheckPlayerForLowAmmo). Raw Front 0.17's item files take no such key.
@@ -177,7 +198,7 @@ export function writeMaxAmmoModule({ content, mod }, name, maxAmmo) {
 // `sounds` and `effects` keep the aliases and effects converted, shared by the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
 // converted says why in its warnings, and what an earlier run wrote of it is removed, so no item names a weapon gone.
 // Its notes say its kill icon's width at stock's kill feed's 80 pixels high, for the mod's weapons/icons.shared.luau.
-export function convertWeapon(weapon, search, paths, { tools, turn, sounds, effects = new Map() }) {
+export function convertWeapon(weapon, search, paths, { tools, turn, model: turretModel, sounds, effects = new Map() }) {
   const name = weaponName(weapon)
   const leftOut = (why) => {
     for (const folder of [paths.content, paths.mod]) rmSync(join(folder, 'weapons', name), { recursive: true, force: true })
@@ -187,11 +208,11 @@ export function convertWeapon(weapon, search, paths, { tools, turn, sounds, effe
   }
   const file = readWeaponFile(weapon, search)
   if (!file) return leftOut(`no weapon file weapons/mp/${weapon}`)
-  const why = whyLeftOut(file)
+  const why = whyLeftOut(file, turretModel)
   if (why) return leftOut(why)
   let model
   try {
-    model = convertWeaponModel(weapon, file, search, paths, { tools, turn })
+    model = isTurret(file) ? convertTurretModel(name, turretModel, search, paths.content) : convertWeaponModel(weapon, file, search, paths, { tools, turn })
   } catch (error) {
     return leftOut(error.message)
   }
@@ -215,9 +236,10 @@ export function convertWeapon(weapon, search, paths, { tools, turn, sounds, effe
   warnings.push(...itemWarnings)
   const itemPath = join(paths.mod, 'weapons', name, `${name}.item.luau`)
   mkdirSync(dirname(itemPath), { recursive: true })
-  writeFileSync(itemPath, luauModule(`${file.displayName}, converted from CoD2's weapon file weapons/mp/${weapon} by cod2-server's rawfrontexport.`, item))
+  writeFileSync(itemPath, luauModule(`${item.title}, converted from CoD2's weapon file weapons/mp/${weapon} by cod2-server's rawfrontexport.`, item))
   files.push(itemPath, ...readdirSync(join(paths.content, 'weapons', name)).map((written) => join(paths.content, 'weapons', name, written)))
-  files.push(writeMaxAmmoModule(paths, name, Number(file.maxAmmo) || 0))
+  // A turret never runs dry: no maxAmmo for the HUD's low ammo.
+  files.push(writeMaxAmmoModule(paths, name, isTurret(file) ? null : Number(file.maxAmmo) || 0))
   const entries = [...sounds.values()].filter((converted) => !converted.why).map((converted) => converted.entry)
   return { name, files, entries, warnings, notes }
 }
