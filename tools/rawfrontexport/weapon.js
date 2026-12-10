@@ -1,7 +1,7 @@
 // A CoD2 weapon file as a Raw Front weapon: its gun and hands with their view animations through
 // `rawfront-tools convert --weapon` (`guides/weapon-with-arms.md`), joined with its sounds (weapon-sounds.js), icons
 // and item file (item.js).
-import { mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { readRig } from '../shared/xmodel.js'
@@ -150,6 +150,28 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
   }
 }
 
+const MAX_AMMO_HEAD = `-- Written by cod2-server's rawfrontexport: each converted weapon's maxAmmo, by its item's name, the most rounds
+-- CoD2 lets a player hold of it besides its magazine, which its HUD reads for low ammo (cg_newDraw_mp.c's
+-- CG_CheckPlayerForLowAmmo). Raw Front 0.17's item files take no such key.
+return {
+`
+
+// Sets the weapon `name`'s maxAmmo in `<content>/weapons/max_ammo.json`, which keeps every weapon's between runs, or
+// takes it out with null, and writes `<mod>/weapons/max_ammo.shared.luau` of them all. Gives the module's path.
+export function writeMaxAmmoModule({ content, mod }, name, maxAmmo) {
+  const data = join(content, 'weapons', 'max_ammo.json')
+  const byName = existsSync(data) ? JSON.parse(readFileSync(data, 'utf8')) : {}
+  if (maxAmmo === null) delete byName[name]
+  else byName[name] = maxAmmo
+  const names = Object.keys(byName).sort()
+  mkdirSync(dirname(data), { recursive: true })
+  writeFileSync(data, `${JSON.stringify(Object.fromEntries(names.map((each) => [each, byName[each]])), null, 2)}\n`)
+  const path = join(mod, 'weapons', 'max_ammo.shared.luau')
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, `${MAX_AMMO_HEAD}${names.map((each) => `\t${each} = ${byName[each]},\n`).join('')}}\n`)
+  return path
+}
+
 // Converts the weapon file `weapon`: its model and animations (convertWeaponModel), its sounds (weapon-sounds.js),
 // effects and projectile (weapon-effects.js) and icons, and its item file `<mod>/weapons/<name>/<name>.item.luau`.
 // `sounds` and `effects` keep the aliases and effects converted, shared by the weapons of a run. Gives the files written, the alias module's entries and the warnings; a weapon that cannot be
@@ -160,6 +182,7 @@ export function convertWeapon(weapon, search, paths, { tools, turn, sounds, effe
   const leftOut = (why) => {
     for (const folder of [paths.content, paths.mod]) rmSync(join(folder, 'weapons', name), { recursive: true, force: true })
     for (const file of [`effects/${name}_trail.fx.json`, `effects/${name}_burst.fx.json`, `images/kill_${name}.png`]) rmSync(join(paths.content, file), { force: true })
+    writeMaxAmmoModule(paths, name, null)
     return { name, files: [], entries: [], warnings: [`${why}, left out`], notes: [] }
   }
   const file = readWeaponFile(weapon, search)
@@ -194,6 +217,7 @@ export function convertWeapon(weapon, search, paths, { tools, turn, sounds, effe
   mkdirSync(dirname(itemPath), { recursive: true })
   writeFileSync(itemPath, luauModule(`${file.displayName}, converted from CoD2's weapon file weapons/mp/${weapon} by cod2-server's rawfrontexport.`, item))
   files.push(itemPath, ...readdirSync(join(paths.content, 'weapons', name)).map((written) => join(paths.content, 'weapons', name, written)))
+  files.push(writeMaxAmmoModule(paths, name, Number(file.maxAmmo) || 0))
   const entries = [...sounds.values()].filter((converted) => !converted.why).map((converted) => converted.entry)
   return { name, files, entries, warnings, notes }
 }

@@ -62,11 +62,13 @@ Each list may be an object of settings by name instead. `all` also writes the re
 | `content/skies/<map>.hdr`, `nl-infected/skies/<map>.jsonc` | the map's sky and its own file |
 | `content/maps/<map>/skies/<map>.hdr`, `nl-infected/maps/<map>/skies/<map>.jsonc` | the same sky again, for Raw Front 0.17's tools (see below) |
 | `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["zom"]`, `sky: { image: "skies/<map>" }`, fog |
+| `nl-infected/maps/<map>/north.shared.luau` | the map's north, `north_yaw`, the yaw in radians a player faces looking north: the worldspawn's `northyaw` + 90°, 0 when missing; a mod requires it as `north.shared`, found in the map's folder |
 | `content/characters/<body>/<body>.gltf`, `<body>.skeleton.jsonc` | each body of a skin: skinned at its bind pose, every bone a joint, the skeleton naming CoD2's joints, so it plays Raw Front's movement |
 | `content/characters/heads/<head>.gltf`, `content/characters/hats/<hat>.gltf` | each head and hat of a skin, a prop placed from the body's `j_head`, for a mod to `attach` to the `head` joint |
 | `content/arms/<hands>/<hands>.gltf`, `<hands>.skeleton.jsonc` | a skin's first-person hands, `is_arms_only`, for `set_arms_model` |
 | `content/weapons/<weapon>/` | what `rawfront-tools convert` makes of the weapon: its `.glb` without hands, each clip an `.animation.jsonc`, its grasps; `<weapon>` is the file's name without `_mp` |
 | `nl-infected/weapons/<weapon>/<weapon>.item.luau` | its item file |
+| `nl-infected/weapons/max_ammo.shared.luau` | each weapon's CoD2 `maxAmmo`, by its item's name, for the mod's HUD to tell low ammo, as Raw Front 0.17's item files take no such key; written from `content/weapons/max_ammo.json`, which keeps them between runs and is not shipped |
 | `content/props/cod2/<xmodel>/<xmodel>.gltf` | a throwable's or a launcher's `projectileModel`, the model that flies |
 | `content/effects/<fx path, / as _>.fx.json` | each effect: `fx/impacts/flesh_hit` is `effects/impacts_flesh_hit`; its images as PNGs beside it, a mark's as `<image>_mark.png`, a distortion's as `<image>_distortion.png`, an image whose texture name, `<effect>_<image>`, would pass Raw Front's 64 bytes cut to fit and ended with a hash of its name; the effects it runs and the xmodels its particles draw converted too |
 | `content/effects/<weapon>_trail.fx.json`, `<weapon>_burst.fx.json` | a projectile's trail, riding it, and its burst |
