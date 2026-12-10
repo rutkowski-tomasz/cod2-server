@@ -1,0 +1,28 @@
+# Run from tools/ of the cod2-server checkout. A scratch mod: a folder holding `.rawfront-build` with `0.17`.
+# _before: the converter at master; _after: this branch; _cod2: modelview's or fxview's render of CoD2's own;
+# _rawfront: the same item in Raw Front, unchanged by this PR.
+
+# Convert a weapon and import the mod
+node rawfrontexport/rawfrontexport.js weapon <weapon>_mp --out <mod> --tools /usr/local/bin/rawfront-tools
+cd <mod> && rawfront-tools import content --out nl-infected
+
+# <gun>_fire_before / _after: sig ak47 deagle tesla winchester rpd minigun barrett saw; rocket and panzerschreck _rawfront
+rawfront-tools screenshot nl-infected/weapons/<gun>/<gun>.item.luau --person first --act fire --frames 4
+
+# <throwable>_throw_before / _after: grenade ice_nade stun_nade potato toxic_meat molotov big_grenade zombie_grenade
+rawfront-tools screenshot nl-infected/weapons/<throwable>/<throwable>.item.luau --person first --act throw --frames 4
+
+# knife_melee_rawfront
+rawfront-tools screenshot nl-infected/weapons/knife/knife.item.luau --person first --act melee --frames 4
+
+# <weapon>_<anim>_cod2: anim fire, holdFire or melee
+node modelview/modelview.js render <weapon>_mp --anim <anim> --frames 4 --cols 4 --size 640x360 --bg light
+
+# toxic_cloud_cod2 / _rawfront
+node fxview/fxview.js render fx/nl/nl_toxic_64 --stats --seed 2
+node rawfrontexport/rawfrontexport.js effect fx/nl/nl_toxic_64 --out <mod>
+rawfront-tools screenshot nl-infected/effects/nl_nl_toxic_64.effect --frames 8 --end 6 --seed 2
+
+# all_weapons_after: one frame of each of the mod's 51 weapons (fire 0.1 s, melee 0.2 s, throw 0.3 s), tiled 7 by 8
+rawfront-tools screenshot nl-infected/weapons/<w>/<w>.item.luau --person first --act <act> --time <t> -o <n>.png
+ffmpeg -framerate 1 -i %02d.png -vf "scale=480:-1,tile=7x8:padding=4:color=black" -frames:v 1 all_weapons_after.png
