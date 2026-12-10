@@ -269,7 +269,7 @@ export function createSim(bundle, opts = {}) {
       for (const p of sim.particles) {
         if (p.spawnTime > sim.time || p.type === 'CameraShake' || (ground !== null && p.pos[2] < ground - 2)) continue
         const s = sampleSize(p)
-        const pad = Math.max(s[0], s[1]) / 2
+        const pad = Math.max(s[0], s[1])
         for (const q of p.end ? [p.pos, p.end] : [p.pos]) {
           points.push([q[0], q[1], q[2], pad])
           for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i] - pad); hi[i] = Math.max(hi[i], q[i] + pad) }
@@ -312,8 +312,11 @@ export function sampleVisual(p) {
   const rgb = colorAt(d.curves.rgb, f)
   if (flags.includes('useRandomColors') && d.curves.rgbRand) {
     const rr = colorAt(d.curves.rgbRand, f)
-    for (let i = 0; i < 3; i++) rgb[i] = Math.min(1, rgb[i] + rr[i] * p.r.rgb)
+    for (let i = 0; i < 3; i++) rgb[i] += rr[i] * p.r.rgb
   }
+  // The colour's scale, then held from 0 to 1 as the game writes it into a byte (opencod2's FxPrimitives.c 1263-1272).
+  const colorScale = d.scales.rgb ?? [1, 1]
+  for (let i = 0; i < 3; i++) rgb[i] = Math.min(1, Math.max(0, rgb[i] * (colorScale[0] + (colorScale[1] - colorScale[0]) * p.r.scale)))
   const alpha = Math.min(1, Math.max(0, value(d, 'alpha', f, p.r.alpha, flags.includes('useRandomAlpha'), p.r.scale)))
   const size = sampleSize(p)
   const length = value(d, 'length', f, p.r.length, flags.includes('useRandomLength'), p.r.scale)

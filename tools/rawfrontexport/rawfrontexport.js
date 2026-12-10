@@ -63,8 +63,9 @@ const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infect
 // every asset of a run.
 const run = { tools: values.tools, turn: values.turn?.split(',').map(Number) ?? VIEWMODEL_TURN, maps: values.maps?.split(','), sounds: new Map(), effects: new Map() }
 const done = commands[command](target, createSearch(), run)
-for (const { name, files, warnings } of [done].flat()) {
+for (const { name, files, warnings, notes = [] } of [done].flat()) {
   console.log(`${name}: ${files.length} files`)
+  for (const note of notes) console.log(`${name}: ${note}`)
   for (const warning of warnings) console.warn(`warning: ${warning.startsWith(`${name}: `) ? '' : `${name}: `}${warning}`)
 }
 
@@ -94,9 +95,9 @@ function convertSkin(target, search) {
 }
 
 function convertWeaponCommand(target, search, { tools, turn, sounds, effects }) {
-  const { name, files, entries, warnings } = convertWeapon(target, search, paths, { tools, turn, sounds, effects })
+  const { name, files, entries, warnings, notes } = convertWeapon(target, search, paths, { tools, turn, sounds, effects })
   if (files.length) files.push(writeAliasModule(paths, entries))
-  return { name, files, warnings }
+  return { name, files, warnings, notes }
 }
 
 function convertEffectCommand(target, search, { effects }) {

@@ -6,10 +6,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
-import { parseEfx } from '../fxview/parse.js'
-import { normalizeElement } from '../fxview/normalize.js'
+import { parseEfx } from '../shared/efx-parse.js'
+import { normalizeElement } from '../shared/efx-normalize.js'
 import { createSearch } from '../shared/assets.js'
-import { convertEffectOnce, effectPath, emitter, light, mark, runner } from './effect.js'
+import { convertEffectOnce, effectPath, emitter, fitted, light, mark, runner } from './effect.js'
 
 const TOOLS = process.env.RAWFRONT_TOOLS ?? '/usr/local/bin/rawfront-tools'
 
@@ -37,7 +37,7 @@ test('an effect is named by its path after fx/, its folders joined by _', () => 
   assert.equal(effectPath('/fx/smoke/smoke_panzerfaust'), 'effects/smoke_smoke_panzerfaust')
 })
 
-test('a particle turns CoD2\'s axes and inches into Raw Front\'s, its gravity falling and its colour linear', () => {
+test('a particle turns CoD2\'s axes and inches into Raw Front\'s, its gravity falling, its colour linear and its width twice its size', () => {
   const [out] = emitter(element('Particle', {
     name: 'spark',
     flags: 'relative usePhysics impactKills',
@@ -61,7 +61,7 @@ test('a particle turns CoD2\'s axes and inches into Raw Front\'s, its gravity fa
   assert.deepEqual(out.from.box, { min: [0.508, 0.762, 0.254], max: [0.508, 0.762, 0.254] })
   assert.equal(out.gravity, 5.08)
   assert.deepEqual(out.color, [0.21404, 0.21404, 0.21404])
-  assert.deepEqual(out.size, [0.254, 0.508])
+  assert.deepEqual(out.size, [0.508, 1.016])
   assert.equal(out.is_relative, true)
   assert.deepEqual(out.ground, { bounce: 0.5, is_ended: true })
   assert.deepEqual(out.runs, [{ effect: 'effects/fx/impacts/dirt', at: 'ground' }])
@@ -72,12 +72,59 @@ test('a scale past Raw Front\'s ±100 goes into the keys', () => {
   assert.deepEqual(out.velocity, { x: 0, y: 0, z: 11.176 })
 })
 
-test('images cut into different grids make one emitter each, each its share of the count', () => {
+test('images cut into different grids make one emitter each, each its share of the count, rounded down and up', () => {
   const out = emitter(element('Particle', { name: 'smoke', count: 12, shaders: ['gfx_sheet', 'gfx_plain', 'gfx_plain2'] }), helpers({ gfx_sheet: [4, 4] }), [], [])
   assert.deepEqual(out.map((each) => [each.textures, each.sheet?.columns ?? 1, each.count]), [
     [['gfx_sheet.png'], 4, 4],
     [['gfx_plain.png', 'gfx_plain2.png'], 1, 8],
   ])
+  const few = emitter(element('Particle', { name: 'smoke', count: '1 3', shaders: ['gfx_sheet', 'gfx_plain'] }), helpers({ gfx_sheet: [4, 4] }), [], [])
+  assert.deepEqual(few.map((each) => each.count), [[0, 2], [0, 2]])
+})
+
+test('a Rand curve is the other end of the range a particle picks from, colours between linear ends', () => {
+  const [out] = emitter(element('Particle', {
+    name: 'puff',
+    flags: 'useRandomSize useRandomColors',
+    size: { curve: [[0, 1], [1, 1]] },
+    sizeRand: { curve: [[0, 3], [1, 3]] },
+    rgb: { curve: [[0, 0.5, 0.5, 0.5], [1, 0.5, 0.5, 0.5]] },
+    rgbRand: { curve: [[0, 1, 1, 1], [1, 1, 1, 1]] },
+    shaders: ['gfx_puff'],
+  }), helpers(), [], [])
+  assert.deepEqual(out.size, { keys: [[0, 0.0508], [1, 0.0508]], random: [[0, 0.1016], [1, 0.1016]] })
+  assert.deepEqual(out.color.random, [[0, 0.78596, 0.78596, 0.78596], [1, 0.78596, 0.78596, 0.78596]])
+})
+
+test('a colour is scaled in sRGB and held at 1 before it turns linear', () => {
+  const color = (scale) => emitter(element('Particle', { name: 'flash', rgb: { curve: [[0, 0.5, 0.25, 0.5], [1, 0.5, 0.25, 0.5]], scale }, shaders: ['gfx_flash'] }), helpers(), [], [])[0].color
+  assert.deepEqual(color(1.5), [0.52252, 0.11602, 0.52252])
+  assert.deepEqual(color(3), [1, 0.52252, 1])
+})
+
+test('past Raw Front\'s limits a delay and life are cut to 60 seconds, a start to 100 m and a sheet\'s start to its frames', () => {
+  const warnings = []
+  const [out] = emitter(element('Particle', {
+    name: 'smoke',
+    delay: '0 50000',
+    life: 20000,
+    origin: '10000 0 0 10000 0 0',
+    sequenceFixedFrameValue: 20,
+    shaders: ['gfx_sheet'],
+  }), helpers({ gfx_sheet: [4, 4] }), [], warnings)
+  assert.deepEqual(out.delay_seconds, [0, 50])
+  assert.equal(out.life_seconds, 10)
+  assert.deepEqual(out.from.box, { min: [0, 0, 100], max: [0, 0, 100] })
+  assert.equal(out.sheet.start, 4)
+  assert.equal(new Set(warnings).size, 2)
+})
+
+test('an image\'s name is cut, with a hash of the whole, so the effect\'s texture name fits 64 bytes', () => {
+  assert.equal(fitted('muzzleflashes_heavy', 'gfx_flash'), 'gfx_flash')
+  const effect = 'e'.repeat(40)
+  const [one, two] = [fitted(effect, 'b'.repeat(40)), fitted(effect, `${'b'.repeat(39)}c`)]
+  assert.equal(`${effect}_${one}`.length, 64)
+  assert.notEqual(one, two)
 })
 
 test('a light\'s range is its largest size, its intensity dimming with its alpha and size', () => {
@@ -91,9 +138,9 @@ test('a light\'s range is its largest size, its intensity dimming with its alpha
   assert.deepEqual(out, { color: [1, 0.214, 0], intensity: { keys: [[0, 200], [1, 0]] }, range: 6, life_seconds: 0.1 })
 })
 
-test('a decal is a mark of its own image, sized as it starts; an FxRunner one run for each of its count', () => {
+test('a decal is a mark of its own image, twice the size it starts at; an FxRunner one run for each of its count', () => {
   const decal = element('Decal', { name: 'crater', size: { curve: [[0, 1], [1, 1]], scale: '50 100' }, shaders: ['gfx_crater'] })
-  assert.deepEqual(mark(decal, helpers().image), { texture: 'gfx_crater_mark.png', size: [1.27, 2.54] })
+  assert.deepEqual(mark(decal, helpers().image, []), { texture: 'gfx_crater_mark.png', size: [2.54, 5.08] })
   const runs = runner(element('FxRunner', { name: 'sparks', count: 3, delay: '0 200', playfx: 'fx/sparks' }), helpers().run, () => {})
   assert.deepEqual(runs, [{ effect: 'effects/fx/sparks' }, { effect: 'effects/fx/sparks', delay_seconds: 0.1 }, { effect: 'effects/fx/sparks', delay_seconds: 0.2 }])
 })

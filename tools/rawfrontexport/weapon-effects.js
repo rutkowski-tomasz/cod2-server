@@ -4,7 +4,7 @@
 // `effects/<weapon>_burst` where it bursts.
 import { join } from 'node:path'
 import { readSoundAliases } from '../mapview/sound-aliases.js'
-import { convertEffectOnce, writeEffect } from './effect.js'
+import { convertEffectOnce, writeEffect, LIGHT_CANDELA_PER_SQUARE_METRE } from './effect.js'
 import { convertSoundOnce } from './sound.js'
 import { writeStaticModel, propName } from './model.js'
 import { isThrowable, firesProjectile } from './item.js'
@@ -16,8 +16,6 @@ const SURFACES = ['default', 'asphalt', 'bark', 'brick', 'carpet', 'ceramic', 'c
   'gravel', 'ice', 'metal', 'mud', 'paper', 'plaster', 'plastic', 'rock', 'sand', 'snow', 'water', 'wood']
 // The light a rocket casts lives as long as Raw Front lets a projectile fly.
 const LONGEST_FLIGHT_SECONDS = 30
-// A light's candela for each square metre of its range, as effect.js lights CoD2's.
-const LIGHT_CANDELA_PER_SQUARE_METRE = 200 / 36
 
 // The weapon `name`'s effects and its projectile's files, of weapon file `file`: `effects` for itemOf's `effects`,
 // `projectile` for its `projectile`, the files written and the warnings; `{ why }` for a projectile whose model is
@@ -73,9 +71,9 @@ export function convertWeaponEffects(file, name, { search, content, run }) {
   return { effects, projectile, files, warnings }
 }
 
-// The effect riding a projectile in flight: its projTrailEffect's emitters, lights and marks, which ride as they are
-// copied in (an effect's runs play in the world, left behind), the light of projectileDLight inches in its
-// projectile colour, and its projectileSound looping; null for none of them.
+// The effect riding a projectile in flight: its projTrailEffect copied in, its emitters, lights and marks riding as
+// that effect's do and its runs playing where they start, left behind; the light of projectileDLight inches in its
+// projectile colour; and its projectileSound looping. Null for none of them.
 export function trailEffect(file, trail, flying) {
   const out = trail ? structuredClone(trail.effect) : { emitters: [] }
   const reach = +file.projectileDLight || 0
@@ -103,11 +101,13 @@ export function burstEffect(file, { search, effect, sound }) {
   return { emitters: [], ...(runs.length && { runs }), ...(sounds.length && { sounds }) }
 }
 
-// The effect of fx/iw_impacts.csv's row of impact `type` on `surface`, or null.
+// The effect of fx/iw_impacts.csv's row of impact `type` on `surface`, its cells in any case, or null.
+// The tables of fx/maps/<map>/ are left out: a weapon bursts in one effect on every map.
 function impactRow(search, type, surface) {
   const text = search.read('fx/iw_impacts.csv')?.toString('utf8') ?? ''
-  const row = text.split(/\r?\n/).map((line) => line.split(',')).find(([rowType, rowSurface]) => rowType === type && rowSurface === surface)
-  return row?.[2]?.trim() || null
+  const row = text.split(/\r?\n/).map((line) => line.split(',').map((cell) => cell.trim()))
+    .find(([rowType, rowSurface]) => rowType?.toLowerCase() === type && rowSurface?.toLowerCase() === surface)
+  return row?.[2] || null
 }
 
 // An effect's sound of converted alias `converted` (sound.js'), heard to its dist_max, in the weapons' part of the mix.

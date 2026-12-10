@@ -1,5 +1,7 @@
 // Raw parsed element → uniform element definition the simulation understands.
-// Every numeric property becomes a [min, max] range, every graph a sorted point list.
+// Every numeric property becomes a [min, max] range, every graph a sorted point list. A `<key>Rand` graph is the
+// other end of the range CoD2 picks a particle's value from, v + (rand − v)·w (opencod2's FxPrimitives.c 1251-1272,
+// 1307-1340, FxScheduler.c 691, 744): it is stored as rand − v, at both graphs' key times, so a reader adds a share of it.
 const CURVE_KEYS = ['rgb', 'rgbRand', 'alpha', 'alphaRand', 'size', 'sizeRand', 'size2', 'size2Rand', 'length', 'lengthRand',
   'rotationDelta', 'rotationDeltaRand', 'velocityX', 'velocityY', 'velocityZ', 'velocityXRand', 'velocityYRand', 'velocityZRand',
   'velocity2X', 'velocity2Y', 'velocity2Z', 'velocity2XRand', 'velocity2YRand', 'velocity2ZRand']
@@ -35,6 +37,14 @@ export function normalizeElement(raw) {
       curves[key] = DEFAULT_CURVE[key]
       scales[key] = [1, 1]
     }
+  }
+  for (const key of CURVE_KEYS) {
+    const randomKey = `${key}Rand`
+    if (!raw[randomKey]?.curve || !curves[key] || !curves[randomKey]) continue
+    const times = [...new Set([...curves[key], ...curves[randomKey]].map(([t]) => t))].sort((a, b) => a - b)
+    const base = curves[key]
+    const other = curves[randomKey]
+    curves[randomKey] = times.map((t) => [t, ...sample(other, t).map((value, i) => value - sample(base, t)[i])])
   }
   const seq = {
     startMode: raw.sequenceStartFrameMode?.[0] ?? 0,
@@ -79,6 +89,17 @@ export function normalizeElement(raw) {
     impactfx: fxPath(raw.impactfx),
     deathfx: fxPath(raw.deathfx),
   }
+}
+
+// A graph's values at `t`, linear between its points and held past them.
+function sample(curve, t) {
+  const values = (row) => row.slice(1)
+  if (t <= curve[0][0]) return values(curve[0])
+  for (let i = 1; i < curve.length; i++) {
+    const [a, b] = [curve[i - 1], curve[i]]
+    if (t <= b[0]) return values(b).map((value, j) => (b[0] === a[0] ? value : a[j + 1] + ((value - a[j + 1]) * (t - a[0])) / (b[0] - a[0])))
+  }
+  return values(curve[curve.length - 1])
 }
 
 function range(v) {

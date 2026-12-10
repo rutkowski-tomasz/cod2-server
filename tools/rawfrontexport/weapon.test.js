@@ -25,7 +25,7 @@ test('mp40_mp converts into a weapon, its animations, sounds and item file', { s
   const repo = scratch(context)
   writeFileSync(join(repo, '.rawfront-build'), '0.17\n')
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
-  const { name, entries } = convertWeapon('mp40_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
+  const { name, entries, notes } = convertWeapon('mp40_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
   assert.equal(name, 'mp40')
   const written = readdirSync(join(repo, 'content/weapons/mp40')).sort()
   for (const clip of ['idle', 'fire', 'reload', 'raise', 'lower', 'melee', 'aim_fire']) assert.ok(written.includes(`${clip}.animation.jsonc`), clip)
@@ -38,6 +38,7 @@ test('mp40_mp converts into a weapon, its animations, sounds and item file', { s
   assert.ok(existsSync(join(repo, 'content/sounds/weap_mp40_fire.wav')))
   assert.match(item, /muzzle_effect = "effects\/muzzleflashes_\w+"/)
   assert.ok(existsSync(join(repo, 'content/images/kill_mp40.png')))
+  assert.ok(notes.some((note) => /^kill icon images\/kill_mp40: \d+ px wide at 80 high/.test(note)), notes.join('\n'))
 })
 
 test('clips take the names Raw Front plays, one of an xanim its fallback plays left out', () => {
@@ -50,19 +51,21 @@ test('clips take the names Raw Front plays, one of an xanim its fallback plays l
   assert.deepEqual(clipsOf({ ...gun, aimDownSight: '0' }, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower'])
 })
 
-test('a turret writes nothing, says why and removes what an earlier run wrote of it', (context) => {
+test('a turret writes nothing, says why and removes what an earlier run wrote of it, its effects and kill icon too', (context) => {
   const repo = scratch(context)
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
-  const earlier = join(paths.mod, 'weapons', '30cal_stand', '30cal_stand.item.luau')
-  mkdirSync(dirname(earlier), { recursive: true })
-  writeFileSync(earlier, 'return {}\n')
+  const earlier = [
+    join(paths.mod, 'weapons', '30cal_stand', '30cal_stand.item.luau'),
+    ...['effects/30cal_stand_trail.fx.json', 'effects/30cal_stand_burst.fx.json', 'images/kill_30cal_stand.png'].map((file) => join(paths.content, file)),
+  ]
+  for (const file of earlier) mkdirSync(dirname(file), { recursive: true }), writeFileSync(file, '{}\n')
   const done = convertWeapon('30cal_stand_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
   assert.deepEqual(done.files, [])
   assert.deepEqual(done.warnings, ['a turret does not convert: Raw Front 0.17 has none, left out'])
-  assert.ok(!existsSync(dirname(earlier)))
+  for (const file of earlier) assert.ok(!existsSync(file), file)
 })
 
-test('an off hand grenade is a throwable: its fuse, throw speed, radius and damage from its weapon file', () => {
+test('an off hand grenade is a throwable: spinning, its fuse, throw speed, radius and damage from its weapon file, a burst of none still hurting', () => {
   const file = {
     displayName: 'Grenade', weaponType: 'grenade', offhandClass: 'Frag Grenade', clipSize: '1', maxAmmo: '4', cookOffHold: '1', holdFireTime: '0.6',
     fireTime: '0.3', fireDelay: '0.1', fuseTime: '3.5', projectileSpeed: '940', projectileSpeedUp: '120', explosionRadius: '256',
@@ -74,13 +77,15 @@ test('an off hand grenade is a throwable: its fuse, throw speed, radius and dama
     title: 'Grenade', model: 'weapons/grenade', equipment_key: 'lethal', can_cook: true, magazine_round_count: 4, raise_seconds: 0.6,
     fire_interval_seconds: 0.3, fire_delay_seconds: 0.1, range: 208.077,
     projectile: {
-      model: 'props/cod2/grenade', speed: 23.876, upward_speed: 3.048, gravity_scale: 1, touch: 'bounce', bounce_speed_scale: 0.375,
+      model: 'props/cod2/grenade', speed: 23.876, upward_speed: 3.048, gravity_scale: 1, spins_per_second: 2, touch: 'bounce', bounce_speed_scale: 0.375,
       touch_sound: 'sounds/grenade_bounce', fuse_seconds: 3.5, explosion: { radius: 6.502, damage: 800, min_damage: 300 }, burst_effect: 'effects/grenade_burst',
     },
     sway: item.sway, wander: item.wander,
   })
   assert.deepEqual(warnings, [])
   assert.equal(itemOf({ ...file, offhandClass: 'Smoke Grenade' }, { model: 'm', sounds: {}, ownSounds: {}, soundRange: null, projectile }).item.equipment_key, 'tactical')
+  const none = itemOf({ ...file, projExplosionType: 'none' }, { model: 'm', sounds: {}, ownSounds: {}, soundRange: null, projectile }).item
+  assert.deepEqual(none.projectile.explosion, { radius: 6.502, damage: 800, min_damage: 300 })
 })
 
 test('a rocket launcher fires one projectile, flying straight, wobbling and bursting as it touches anything', () => {
@@ -98,6 +103,8 @@ test('a rocket launcher fires one projectile, flying straight, wobbling and burs
     model: 'props/cod2/rocket', speed: 50.8, wobble: { from_distance: 25.4, max_degrees: 10, interval_seconds: 0.1, interval_scale: 0.8 },
     trail_effect: 'effects/zooka_trail', touch: 'end', explosion: { radius: 7.62, damage: 700, min_damage: 250 },
   })
+  const unshortened = itemOf({ ...file, destabilizationTimeReductionRatio: '0' }, { model: 'm', sounds: {}, ownSounds: {}, soundRange: null, projectile: { model: 'props/cod2/rocket' } })
+  assert.equal(unshortened.item.projectile.wobble.interval_scale, 10)
 })
 
 test('a launcher\'s burst plays the default surface\'s explosion and the weapon\'s own; its trail rides the rocket, lit and heard', () => {

@@ -15,7 +15,8 @@ export function decodeMp3(mp3) {
   wasm.decoder_seek(0)
   const parts = []
   let rate = 0
-  for (;;) {
+  // A step decodes up to a second; one stuck on a few milliseconds each time stops after 50 a second of the file.
+  for (let step = 0; step < Math.ceil(duration * 50); step++) {
     const left = duration - wasm.decoder_current_time()
     if (left <= 0.001) break
     // minimp3-wasm never returns when asked for its last frame whole, so its last few milliseconds are left out.

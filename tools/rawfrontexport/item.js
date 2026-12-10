@@ -5,6 +5,8 @@ import { round, toMillimetre, toThousandth } from './numbers.js'
 
 // CoD2 traces a bullet this far: 8192 inches (g_weapon_mp.c Bullet_Fire).
 const RANGE = toMillimetre(8192 * METRES_PER_INCH)
+// CoD2 spins a thrown grenade 720° a second about its pitch, ± 45° (g_missile_mp.c 288-290).
+const GRENADE_SPINS_PER_SECOND = 2
 // Metres of wood a bullet goes through, by the weapon file's rifleBullet and armorPiercing, as stock's rifles do.
 const PENETRATION = { pistol: 0.2, rifle: 0.4, armorPiercing: 0.8 }
 // Raw Front's body parts by CoD2's hit locations; the left side's are the right's.
@@ -167,8 +169,8 @@ function droppedWarning(file, read) {
 }
 
 // A grenade thrown from the off hand as a throwable (`concepts/item-files/throwables.md`): on G as a frag, on Q as a
-// smoke grenade; its pin pulled over holdFireTime, and thrown over fireTime, leaving the hand fireDelay in. What it
-// does where it lands is the mod's.
+// smoke grenade; raised over holdFireTime, its pin, and thrown every fireTime, leaving the hand fireDelay in. Its
+// projectile bursts as projectileOf says; anything more it does where it lands is the mod's.
 function throwableOf(file, item, { number, flag, read, sounds, ownSounds, projectile }) {
   item.equipment_key = file.offhandClass.toLowerCase() === 'smoke grenade' ? 'tactical' : 'lethal'
   if (flag('cookOffHold')) item.can_cook = true
@@ -193,16 +195,22 @@ function throwableOf(file, item, { number, flag, read, sounds, ownSounds, projec
 }
 
 // The projectile of a throwable or of a weapon firing one (`concepts/item-files/projectiles.md`): CoD2's grenade
-// falls and a rocket flies straight; one of projImpactExplode bursts as it touches anything, another bounces off,
-// keeping the mean of its default parallel and perpendicular bounce, until its fuse burns. `model`, `trail_effect`,
-// `touch_sound` and `burst_effect` are the paths of its files, each optional but `model`.
+// falls, spinning, and a rocket flies straight; one of projImpactExplode bursts as it touches anything, another
+// bounces off, keeping the mean of its default parallel and perpendicular bounce, until its fuse burns; it bursts
+// with radius damage whenever its explosionRadius is over 0, as G_ExplodeMissile does. A direct hit's damage is the
+// mod's. `model`, `trail_effect`, `touch_sound` and `burst_effect` are the paths of its files, each optional but
+// `model`.
 export function projectileOf(file, { number, flag, read, model, trail_effect, touch_sound, burst_effect }) {
   const out = { model, speed: Math.min(300, metres(number('projectileSpeed'))) }
   if (number('projectileSpeedUp')) out.upward_speed = Math.min(300, metres(number('projectileSpeedUp')))
-  if (typeOf(file) === 'grenade') out.gravity_scale = 1
+  if (typeOf(file) === 'grenade') {
+    out.gravity_scale = 1
+    out.spins_per_second = GRENADE_SPINS_PER_SECOND
+  }
   const wobble = ['destabilizeDistance', 'destabilizationAngleMax', 'destabilizationBaseTime', 'destabilizationTimeReductionRatio'].map(number)
   if (wobble[1] > 0 && wobble[2] > 0) {
-    out.wobble = { from_distance: metres(wobble[0]), max_degrees: Math.min(44.9, wobble[1]), interval_seconds: wobble[2], interval_scale: wobble[3] || 1 }
+    // CoD2 makes a ratio of 0 or less a million (bg_weapons_load_obj.c 408-409), each next turn far later: Raw Front's most, 10.
+    out.wobble = { from_distance: metres(wobble[0]), max_degrees: Math.min(44.9, wobble[1]), interval_seconds: wobble[2], interval_scale: wobble[3] > 0 ? Math.min(10, wobble[3]) : 10 }
   }
   if (trail_effect) out.trail_effect = trail_effect
   if (flag('projImpactExplode')) out.touch = 'end'
@@ -215,7 +223,7 @@ export function projectileOf(file, { number, flag, read, model, trail_effect, to
   // CoD2's projectiles bounce off by surface: Raw Front's by one scale, the default's.
   for (const key of Object.keys(file).filter((key) => /^(parallel|perpendicular)\w+Bounce$/.test(key))) read.add(key)
   if (number('fuseTime') > 0) out.fuse_seconds = Math.min(30, number('fuseTime'))
-  if (number('explosionRadius') > 0 && (file.projExplosionType ?? '').toLowerCase() !== 'none') {
+  if (number('explosionRadius') > 0) {
     out.explosion = { radius: Math.min(50, metres(number('explosionRadius'))), damage: number('explosionInnerDamage'), min_damage: number('explosionOuterDamage') }
   }
   read.add('projExplosionType').add('projExplosionEffect').add('projTrailEffect').add('projectileDLight').add('projectileRed').add('projectileGreen').add('projectileBlue')
