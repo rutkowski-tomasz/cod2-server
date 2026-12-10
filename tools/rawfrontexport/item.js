@@ -34,10 +34,12 @@ export const isThrowable = (file) => typeOf(file) === 'grenade' && OFF_HAND.incl
 const OFF_HAND = ['frag grenade', 'smoke grenade']
 // A weapon that fires a grenade, as nL's launcher_mp, or a rocket fires a Raw Front projectile.
 export const firesProjectile = (file) => typeOf(file) === 'projectile' || (typeOf(file) === 'grenade' && !isThrowable(file))
-// Why the weapon file `file` makes no Raw Front weapon, or null: a turret (`weaponClass` turret, as nL's 30cal_stand_mp)
-// is placed in the map, and Raw Front 0.17 has no turret; nor binoculars.
-export function whyLeftOut(file) {
-  if (file.weaponClass === 'turret') return 'a turret does not convert: Raw Front 0.17 has none'
+// A turret (`weaponClass` turret, as nL's 30cal_stand_mp), which a map or a script places.
+export const isTurret = (file) => file.weaponClass === 'turret'
+// Why the weapon file `file` makes no Raw Front weapon, or null: a turret with no `model`, the xmodel a script places
+// it as, which its file does not name; binoculars, which Raw Front 0.17 has none of.
+export function whyLeftOut(file, model) {
+  if (isTurret(file) && !model) return 'a turret converts only with its "model" in convert.jsonc, the xmodel a script places it as'
   if (!['bullet', 'grenade', 'projectile'].includes(typeOf(file))) return `weaponType ${file.weaponType} does not convert: Raw Front 0.17 has none`
   return null
 }
@@ -60,6 +62,7 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange, effects = {
   read.add('displayName').add('weaponType').add('weaponClass')
 
   if (isThrowable(file)) return throwableOf(file, item, { number, flag, read, sounds, ownSounds, projectile })
+  if (isTurret(file)) return turretOf(file, item, { number, flag, read, sounds, ownSounds, effects, name: model.split('/').pop() })
   const melee = { melee_damage: Math.max(1, number('meleeDamage')), melee_seconds: number('meleeTime'), melee_delay_seconds: number('meleeDelay') }
   if (isMelee(file)) {
     Object.assign(item, { magazine_round_count: 0 }, melee)
@@ -191,6 +194,45 @@ function throwableOf(file, item, { number, flag, read, sounds, ownSounds, projec
   if (Object.keys(ownSounds).length) item.own_sounds = ownSounds
   // CoD2's off hand raises nothing, and fires no bullet: its gun keys say nothing of a throw.
   for (const key of ['clipSize', 'maxAmmo', 'startAmmo', 'offhandClass', 'raiseTime', 'dropTime', 'quickRaiseTime', 'quickDropTime', 'damage', 'minDamage', 'aimDownSight']) read.add(key)
+  return { item, warnings: droppedWarning(file, read) }
+}
+
+// A turret as the item its gunner holds out of sight while the mod's model of it on the map turns with them
+// (`entity:turn_with`, `p:hide_item`): Raw Front 0.17 has no turret. It fires as CoD2's turret fires (g_misc_mp.c
+// Fire_Lead): a bullet from the gunner's eye every fireTime, in a cone of playerSpread wherever they stand, with no
+// kick, ammo or reload. Its leftArc, rightArc, topArc, bottomArc and playerPositionDist are the mod's, for
+// `p:limit_view` and where it stands the gunner; its loopFireSound plays while it fires and its stopFireSound as it stops.
+function turretOf(file, item, { number, flag, read, sounds, ownSounds, effects, name }) {
+  // nL's 30cal_stand_mp names none: CoD2 shows a turret's name nowhere.
+  item.title ||= name
+  item.damage = number('damage')
+  const minDamage = number('minDamage')
+  if (minDamage !== item.damage && number('minDamageRange') > 0) {
+    item.falloff = { from: metres(number('maxDamageRange')), to: metres(number('minDamageRange')), damage: minDamage }
+  }
+  item.fire_interval_seconds = number('fireTime')
+  item.is_automatic = true
+  item.range = RANGE
+  item.penetration_depth = flag('armorPiercing') ? PENETRATION.armorPiercing : flag('rifleBullet') ? PENETRATION.rifle : PENETRATION.pistol
+  const cone = [number('playerSpread'), number('playerSpread')]
+  item.spread = { standing: cone, crouched: cone, prone: cone, per_shot: 0, moving: 0, turning: 0, decay: 0, crouched_decay_scale: 1, prone_decay_scale: 1 }
+  item.view_kick = { up: [0, 0], left: [0, 0], center_speed: 0 }
+  item.gun_kick = { up: [0, 0], left: [0, 0], acceleration: 0, max_speed: 0, speed_decay: 0, static_decay: 0 }
+  item.max_gun_kick = { up: 0, left: 0 }
+  // The most rounds Raw Front takes: a turret never runs dry.
+  item.magazine_round_count = 999
+  item.reserve_round_count = 0
+  item.reload_seconds = 0
+  // A turret's gunner fires; Raw Front's every weapon but a throwable melees, so it melees for the least.
+  Object.assign(item, { melee_damage: 1, melee_seconds: 0, melee_delay_seconds: 0 })
+  item.lower_seconds = 0
+  item.raise_seconds = 0
+  item.sprint_raise_seconds = 0
+  if (effects.muzzle) item.muzzle_effect = effects.muzzle
+  if (effects.ownMuzzle && effects.ownMuzzle !== effects.muzzle) item.own_muzzle_effect = effects.ownMuzzle
+  if (Object.keys(sounds).length) item.sounds = sounds
+  if (Object.keys(ownSounds).length) item.own_sounds = ownSounds
+  for (const key of ['leftArc', 'rightArc', 'topArc', 'bottomArc', 'playerPositionDist', 'playerDamage', 'minPlayerDamage']) read.add(key)
   return { item, warnings: droppedWarning(file, read) }
 }
 

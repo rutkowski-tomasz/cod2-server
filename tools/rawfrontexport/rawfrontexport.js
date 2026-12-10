@@ -29,7 +29,8 @@ const USAGE = `usage: rawfrontexport.js <command> <target> --out <repo> [--tools
   map <map>              a map: an nl-cod2-library name like mp_box, its .iwd, or a stock name like mp_harbor
   model <xmodel>         an xmodel as a prop, content/props/cod2/<xmodel>/
   character <skin>       a skin of nL's skins_config.gsc: its bodies, heads, hats and hands
-  weapon <weapon>        a weapon file of weapons/mp/, like mp40_mp; needs --tools; --turn x,y,z in degrees
+  weapon <weapon>        a weapon file of weapons/mp/, like mp40_mp; needs --tools; --turn x,y,z in degrees; a
+                         turret, like 30cal_stand_mp, needs --model, the xmodel a script places it as
   effect <fx>            a CoD2 effect, like fx/muzzleflashes/heavy, and the effects it runs
   sound <alias>          a sound alias
   image <material>       a material as a HUD image
@@ -39,7 +40,7 @@ const USAGE = `usage: rawfrontexport.js <command> <target> --out <repo> [--tools
 
 Sources go into <repo>/content/, the files the mod reads as they are into <repo>/nl-infected/.`
 
-const options = { out: { type: 'string' }, tools: { type: 'string' }, turn: { type: 'string' }, maps: { type: 'string' }, help: { type: 'boolean', short: 'h' } }
+const options = { out: { type: 'string' }, tools: { type: 'string' }, turn: { type: 'string' }, model: { type: 'string' }, maps: { type: 'string' }, help: { type: 'boolean', short: 'h' } }
 const { positionals, values } = parseArgs({ allowPositionals: true, options })
 const [command, target] = positionals
 const commands = { map: convertMapCommand, model: convertModel, character: convertSkin, weapon: convertWeaponCommand, effect: convertEffectCommand, sound: convertAlias, image: convertMaterial, placements: convertPlacementsCommand, all: convertAll }
@@ -48,8 +49,9 @@ if (values.help || !commands[command] || !target || (command !== 'all' && !value
   console.error(USAGE)
   process.exit(values.help ? 0 : 1)
 }
-if (command !== 'weapon' && values.turn) {
-  console.error(`--turn is the weapon command's; ${command === 'all' ? 'give a weapon its "turn" in convert.jsonc' : `${command} takes none`}`)
+for (const option of ['turn', 'model']) {
+  if (command === 'weapon' || !values[option]) continue
+  console.error(`--${option} is the weapon command's; ${command === 'all' ? `give a weapon its "${option}" in convert.jsonc` : `${command} takes none`}`)
   process.exit(1)
 }
 if (command !== 'placements' && values.maps) {
@@ -61,7 +63,7 @@ const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infect
 // What a command takes besides its target: the rawfront-tools to convert weapons with, the turn of a weapon given by
 // --turn, the maps placements keeps given by --maps, and the sound aliases and effects converted, by name, shared by
 // every asset of a run.
-const run = { tools: values.tools, turn: values.turn?.split(',').map(Number) ?? VIEWMODEL_TURN, maps: values.maps?.split(','), sounds: new Map(), effects: new Map() }
+const run = { tools: values.tools, turn: values.turn?.split(',').map(Number) ?? VIEWMODEL_TURN, model: values.model, maps: values.maps?.split(','), sounds: new Map(), effects: new Map() }
 const done = commands[command](target, createSearch(), run)
 for (const { name, files, warnings, notes = [] } of [done].flat()) {
   console.log(`${name}: ${files.length} files`)
@@ -94,8 +96,8 @@ function convertSkin(target, search) {
   return { name: target, ...convertCharacter(skin, search, paths.content) }
 }
 
-function convertWeaponCommand(target, search, { tools, turn, sounds, effects }) {
-  const { name, files, entries, warnings, notes } = convertWeapon(target, search, paths, { tools, turn, sounds, effects })
+function convertWeaponCommand(target, search, { tools, turn, model, sounds, effects }) {
+  const { name, files, entries, warnings, notes } = convertWeapon(target, search, paths, { tools, turn, model, sounds, effects })
   if (files.length) files.push(writeAliasModule(paths, entries))
   return { name, files, warnings, notes }
 }
@@ -135,7 +137,7 @@ function convertAll(file, search, { tools, sounds, effects }) {
   const convertEach = (kind, convert, names) => {
     for (const [name, settings] of each(names)) {
       const read = recording(search)
-      const converted = convert(name, read, { tools, turn: settings.turn ?? VIEWMODEL_TURN, sounds, effects })
+      const converted = convert(name, read, { tools, turn: settings.turn ?? VIEWMODEL_TURN, model: settings.model, sounds, effects })
       done.push({ ...converted, name: `${kind} ${converted.name}`, sources: read.sources })
     }
   }

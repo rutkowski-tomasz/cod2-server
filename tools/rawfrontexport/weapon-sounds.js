@@ -18,6 +18,8 @@ const SOUNDS = [
   { name: 'hold', key: 'pullbackSound' },
   { name: 'raise', key: 'raiseSound' },
   { name: 'lower', key: 'putawaySound' },
+  { name: 'fire_loop', key: 'loopFireSound' },
+  { name: 'fire_stop', key: 'stopFireSound' },
 ]
 // Those a melee weapon plays, and a throwable.
 const MELEE_SOUNDS = ['melee', 'raise', 'lower']
@@ -41,7 +43,7 @@ export function convertWeaponSounds(file, { clips, anims, lengths }, { search, c
     return converted.why ? null : converted
   }
   const entry = (converted) => [toThousandth(converted.delaySeconds), converted.path]
-  const played = new Set(['fire', 'fire_last', 'hold', 'rechamber', 'reload', 'reload_empty', 'reload_start', 'reload_end', ...clips.map((clip) => clip.name)])
+  const played = new Set(['fire', 'fire_last', 'fire_loop', 'fire_stop', 'hold', 'rechamber', 'reload', 'reload_empty', 'reload_start', 'reload_end', ...clips.map((clip) => clip.name)])
   const others = {}
   const own = {}
   for (const { name: animation, key } of SOUNDS) {

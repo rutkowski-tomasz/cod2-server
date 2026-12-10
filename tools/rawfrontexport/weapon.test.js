@@ -54,7 +54,7 @@ test('clips take the names Raw Front plays, one of an xanim its fallback plays l
   assert.deepEqual(clipsOf({ ...gun, aimDownSight: '0' }, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower'])
 })
 
-test('a turret writes nothing, says why and removes what an earlier run wrote of it, its effects and kill icon too', (context) => {
+test('a turret with no model writes nothing, says why and removes what an earlier run wrote of it, its effects and kill icon too', (context) => {
   const repo = scratch(context)
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
   const earlier = [
@@ -64,8 +64,42 @@ test('a turret writes nothing, says why and removes what an earlier run wrote of
   for (const file of earlier) mkdirSync(dirname(file), { recursive: true }), writeFileSync(file, '{}\n')
   const done = convertWeapon('30cal_stand_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
   assert.deepEqual(done.files, [])
-  assert.deepEqual(done.warnings, ['a turret does not convert: Raw Front 0.17 has none, left out'])
+  assert.deepEqual(done.warnings, ['a turret converts only with its "model" in convert.jsonc, the xmodel a script places it as, left out'])
   for (const file of earlier) assert.ok(!existsSync(file), file)
+})
+
+test('a turret with its model converts into that model, unrigged, its muzzle and grip marked, and its gunner\'s item', (context) => {
+  const repo = scratch(context)
+  const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
+  const done = convertWeapon('30cal_stand_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], model: 'weapon_30cal', sounds: new Map() })
+  const gltf = JSON.parse(readFileSync(join(paths.content, 'weapons/30cal_stand/30cal_stand.gltf'), 'utf8'))
+  assert.equal(gltf.skins, undefined)
+  assert.deepEqual(gltf.nodes.find((node) => node.name === 'grip'), { name: 'grip' })
+  // tag_flash, 3.26 inches before the pivot and 14.71 over it.
+  assert.deepEqual(gltf.nodes.find((node) => node.name === 'muzzle').translation.map((metres) => Math.round(metres / 0.0254)), [0, 15, 3])
+  const item = readFileSync(join(paths.mod, 'weapons/30cal_stand/30cal_stand.item.luau'), 'utf8')
+  assert.match(item, /model = "weapons\/30cal_stand"/)
+  assert.match(item, /fire_loop = \{ \{ 0, "sounds\/weap_cal30_loop" \} \}/)
+  assert.match(item, /fire_stop = \{ \{ 0, "sounds\/weap_cal30_cooldown_plr" \} \}/)
+  assert.ok(existsSync(join(paths.content, 'images/kill_30cal_stand.png')))
+  assert.ok(!done.warnings.some((warning) => warning.includes('left out')), done.warnings.join('\n'))
+})
+
+test('a turret\'s item fires its bullets in playerSpread\'s cone, with no kick, ammo, reload or raise; its arcs are the mod\'s', () => {
+  const file = {
+    weaponClass: 'turret', weaponType: 'bullet', damage: '90', minDamage: '70', maxDamageRange: '2000', minDamageRange: '5000', fireTime: '0.1',
+    playerSpread: '0.5', rifleBullet: '1', leftArc: '30', rightArc: '30', topArc: '10', bottomArc: '10', playerPositionDist: '46', horizViewJitter: '0.5',
+  }
+  const sounds = { fire_loop: [[0, 'sounds/loop']], fire_stop: [[0, 'sounds/cooldown']] }
+  const { item, warnings } = itemOf(file, { model: 'weapons/turret', sounds, ownSounds: {}, soundRange: null, effects: { muzzle: 'effects/flash' } })
+  assert.equal(item.title, 'turret')
+  assert.deepEqual(item.falloff, { from: 50.8, to: 127, damage: 70 })
+  assert.deepEqual([item.fire_interval_seconds, item.is_automatic, item.penetration_depth], [0.1, true, 0.4])
+  assert.deepEqual([item.spread.standing, item.spread.crouched, item.spread.prone, item.spread.per_shot], [[0.5, 0.5], [0.5, 0.5], [0.5, 0.5], 0])
+  assert.deepEqual([item.magazine_round_count, item.reserve_round_count, item.reload_seconds, item.raise_seconds, item.lower_seconds], [999, 0, 0, 0, 0])
+  assert.deepEqual(item.max_gun_kick, { up: 0, left: 0 })
+  assert.deepEqual([item.sounds, item.muzzle_effect], [sounds, 'effects/flash'])
+  assert.deepEqual(warnings, ['dropped horizViewJitter 0.5'])
 })
 
 test('an off hand grenade is a throwable: spinning, its fuse, throw speed, radius and damage from its weapon file, a burst of none still hurting', () => {
@@ -148,10 +182,12 @@ test('a sound a weapon converted first still names its sources, Activision\'s ma
   assert.match(readFileSync(join(repo, 'ASSETS.md'), 'utf8'), /From ~\/Dev\/cod2-binaries\/1_0\/iw_05\.iwd \(\*\*Activision's\*\*\)\./)
 })
 
-test('all refuses --turn, which is a weapon\'s', () => {
-  const run = spawnSync(process.execPath, [join(import.meta.dirname, 'rawfrontexport.js'), 'all', 'convert.jsonc', '--tools', TOOLS, '--turn', '0,90,0'], { encoding: 'utf8' })
-  assert.equal(run.status, 1)
-  assert.match(run.stderr, /--turn is the weapon command's; give a weapon its "turn" in convert\.jsonc/)
+test('all refuses --turn and --model, which are a weapon\'s', () => {
+  for (const [option, value] of [['turn', '0,90,0'], ['model', 'weapon_30cal']]) {
+    const run = spawnSync(process.execPath, [join(import.meta.dirname, 'rawfrontexport.js'), 'all', 'convert.jsonc', '--tools', TOOLS, `--${option}`, value], { encoding: 'utf8' })
+    assert.equal(run.status, 1)
+    assert.match(run.stderr, new RegExp(`--${option} is the weapon command's; give a weapon its "${option}" in convert\\.jsonc`))
+  }
 })
 
 test('a hip spread at rest above its most is the most at both', () => {
