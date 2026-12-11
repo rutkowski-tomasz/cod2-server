@@ -184,6 +184,15 @@ test('a sound a weapon converted first still names its sources, Activision\'s ma
   assert.match(readFileSync(join(repo, 'ASSETS.md'), 'utf8'), /From ~\/Dev\/cod2-binaries\/1_0\/iw_05\.iwd \(\*\*Activision's\*\*\)\./)
 })
 
+test('an asset read from a folder with a credits file carries its credit', (context) => {
+  const repo = scratch(context)
+  const folder = join(repo, 'nl2.iwd', 'xwing')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'xwing_credits.txt'), 'Based on "Xwing" by GaryPhelps,\nlicensed under CC-BY-4.0.\n')
+  writeAssetsFile(repo, [{ name: 'model nl_xwing', files: [], sources: new Set([folder]) }])
+  assert.match(readFileSync(join(repo, 'ASSETS.md'), 'utf8'), /^Credit: Based on "Xwing" by GaryPhelps, licensed under CC-BY-4\.0\.$/m)
+})
+
 test('all refuses --turn and --model, which are a weapon\'s', () => {
   for (const [option, value] of [['turn', '0,90,0'], ['model', 'weapon_30cal']]) {
     const run = spawnSync(process.execPath, [join(import.meta.dirname, 'rawfrontexport.js'), 'all', 'convert.jsonc', '--tools', TOOLS, `--${option}`, value], { encoding: 'utf8' })
