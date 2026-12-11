@@ -48,7 +48,7 @@ What `all` converts, and each asset's own settings:
 }
 ```
 
-Each list may be an object of settings by name instead. `all` also writes the repo's `ASSETS.md`: each asset, the iwds and folders its sources came from, and the files it wrote. A source from CoD2's own game, under `cod2-binaries` (`iw_*.iwd`, `localized_*_iw*.iwd` and the rest), is marked **Activision's**, to be replaced before release.
+Each list may be an object of settings by name instead. `all` also writes the repo's `ASSETS.md`: each asset, the iwds and folders its sources came from, the text of each `*credits.txt` file in those folders, as the credit an author's license asks for, and the files it wrote. A source from CoD2's own game, under `cod2-binaries` (`iw_*.iwd`, `localized_*_iw*.iwd` and the rest), is marked **Activision's**, to be replaced before release.
 
 ## What it writes
 

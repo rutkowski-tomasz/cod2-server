@@ -1,7 +1,8 @@
 // Where converted files come from, for the repo's ASSETS.md: the iwds and folders each asset's sources were read from,
 // those of CoD2's own game (cod2-binaries: its iw_*.iwd, localized_*_iw*.iwd and the rest) marked as Activision's, to
-// be replaced.
-import { writeFileSync } from 'node:fs'
+// be replaced. A source folder's `*credits.txt` files, as nL's `nl2.iwd/xwing/xwing_credits.txt`, are the credit its
+// author's license asks for, written under each asset read from that folder.
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { relative, join } from 'node:path'
 
 // What an asset is made of; other reads, as sound aliases' tables, make no file.
@@ -33,6 +34,15 @@ export function recording(search) {
 
 const isActivisions = (source) => /\/cod2-binaries\//.test(source)
 
+// The text of each `*credits.txt` file in `source`, a folder, on one line; none for an iwd read as a zip.
+function creditsOf(source) {
+  if (!existsSync(source) || !statSync(source).isDirectory()) return []
+  return readdirSync(source)
+    .filter((file) => /credits\.txt$/i.test(file))
+    .sort()
+    .map((file) => readFileSync(join(source, file), 'utf8').trim().replace(/\s+/g, ' '))
+}
+
 // Writes `<repo>/ASSETS.md`: each of `assets`, `{ name, files, sources }`, its files and where they come from.
 export function writeAssetsFile(repo, assets) {
   const source = (path) => `${path.replace(/^.*\/Dev\//, '~/Dev/')}${isActivisions(path) ? ' (**Activision\'s**)' : ''}`
@@ -41,6 +51,7 @@ export function writeAssetsFile(repo, assets) {
     '',
     `From ${[...sources].sort().map(source).join(', ') || 'nothing read'}.`,
     '',
+    ...[...sources].sort().flatMap(creditsOf).flatMap((credit) => [`Credit: ${credit}`, '']),
     ...files.map((file) => `- \`${relative(repo, file)}\``),
     '',
   ])
@@ -48,8 +59,8 @@ export function writeAssetsFile(repo, assets) {
     '# Assets',
     '',
     'Written by cod2-server\'s `tools/rawfrontexport` `all`; never edit it by hand. Each converted asset, where its sources',
-    'come from and the files it wrote. Sources from CoD2\'s own game, `cod2-binaries`, are **Activision\'s**: they are to',
-    'be replaced before the mod is released.',
+    'come from, the credit their authors ask for, and the files it wrote. Sources from CoD2\'s own game, `cod2-binaries`,',
+    'are **Activision\'s**: they are to be replaced before the mod is released.',
     '',
     ...rows.flat(),
   ].join('\n')
