@@ -5,9 +5,10 @@ import { mkdtempSync, readFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
-import { convertMap, lamp, northModule } from './map.js'
+import { convertMap, lamp, northModule, numberTargetedSpawns } from './map.js'
 
 const IWD = join(homedir(), 'Dev/nl-cod2-library/src/iwds/mp_box.iwd')
+const SCRIPTS = join(homedir(), 'Dev/nl-cod2-library/src/scripts')
 
 test('a light without a radius is left out and warned of; one with a radius is a lamp in its colour\'s hue', () => {
   const map = { warnings: [] }
@@ -23,10 +24,16 @@ test('a map\'s north is its northyaw turned into Raw Front\'s yaw, in radians, 9
   assert.match(northModule('mp_back', { northyaw: '-90' }), /return \{ north_yaw = 0 \}/)
 })
 
+test('spawns with a targetname are numbered by it from 0, a lone one too', () => {
+  const spawns = [{ name: 'spawn_allies_1' }, { name: 'spawn_axis_1' }, { name: 'spawn_allies_1' }, { name: 'spawn_allies_2' }]
+  numberTargetedSpawns(spawns)
+  assert.deepEqual(spawns.map((spawn) => spawn.name), ['spawn_allies_1_0', 'spawn_axis_1_0', 'spawn_allies_1_1', 'spawn_allies_2_0'])
+})
+
 test('mp_box converts into a map source, its drawn props and its own file', { skip: !existsSync(IWD) && `no ${IWD}` }, (context) => {
   const repo = mkdtempSync(join(tmpdir(), 'rawfrontexport-'))
   context.after(() => rmSync(repo, { recursive: true, force: true }))
-  const { warnings } = convertMap('mp_box', createSearch([IWD]), { content: join(repo, 'content'), mod: join(repo, 'nl-infected') })
+  const { warnings } = convertMap('mp_box', createSearch([IWD]), { content: join(repo, 'content'), mod: join(repo, 'nl-infected'), scriptDir: SCRIPTS })
   assert.deepEqual(warnings, ['left out: 2 weapon_luger_mp'])
 
   const text = readFileSync(join(repo, 'content/maps/mp_box/mp_box.map.jsonc'), 'utf8')
@@ -72,6 +79,9 @@ test('mp_box converts into a map source, its drawn props and its own file', { sk
   const sky = { time_of_day: 'day', sun_light: [2.1, 2.1, 2.1] }
   assert.deepEqual(JSON.parse(readFileSync(join(repo, 'nl-infected/skies/mp_box.jsonc'), 'utf8')), sky)
   assert.deepEqual(JSON.parse(readFileSync(join(repo, 'nl-infected/maps/mp_box/skies/mp_box.jsonc'), 'utf8')), sky)
+  // mp_box's script plays ambient_bunker_nl everywhere.
+  assert.match(readFileSync(join(repo, 'nl-infected/maps/mp_box/ambient.server.luau'), 'utf8'), /return \{ sound = "sounds\/ambient_bunker_nl" \}/)
+  assert.ok(existsSync(join(repo, 'content/sounds/ambient_bunker_nl.wav')))
   const hdr = readFileSync(join(repo, 'content/skies/mp_box.hdr'))
   assert.ok(hdr.subarray(0, 10).toString('latin1') === '#?RADIANCE')
   assert.ok(hdr.equals(readFileSync(join(repo, 'content/maps/mp_box/skies/mp_box.hdr'))))

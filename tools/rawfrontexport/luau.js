@@ -6,6 +6,7 @@ export function luau(value, depth = 0) {
   if (typeof value === 'string') return JSON.stringify(value)
   if (typeof value !== 'object') return String(value)
   const isList = Array.isArray(value)
+  if (!Object.keys(value).length) return '{}'
   const entries = isList ? value.map((item) => luau(item, depth + 1)) : Object.entries(value).map(([key, item]) => `${key} = ${luau(item, depth + 1)}`)
   const isFlat = (item) => typeof item !== 'object' || (Array.isArray(item) && item.every((x) => typeof x !== 'object'))
   const isShort = Object.values(value).every(isFlat) && (isList || entries.length <= 2)

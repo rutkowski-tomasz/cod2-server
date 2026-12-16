@@ -71,12 +71,12 @@ for (const { name, files, warnings, notes = [] } of [done].flat()) {
   for (const warning of warnings) console.warn(`warning: ${warning.startsWith(`${name}: `) ? '' : `${name}: `}${warning}`)
 }
 
-function convertMapCommand(target) {
+function convertMapCommand(target, _, { sounds }) {
   const libraryIwd = join(LIBRARY_IWDS, `${target}.iwd`)
   const iwd = target.endsWith('.iwd') ? target : existsSync(libraryIwd) ? libraryIwd : null
   const name = basename(target, '.iwd')
   const read = recording(createSearch(iwd ? [iwd] : []))
-  const { files, warnings } = convertMap(name, read, paths)
+  const { files, warnings } = convertMap(name, read, { ...paths, sounds })
   return { name, files, warnings, sources: read.sources }
 }
 
@@ -141,7 +141,7 @@ function convertAll(file, search, { tools, sounds, effects }) {
       done.push({ ...converted, name: `${kind} ${converted.name}`, sources: read.sources })
     }
   }
-  for (const [name] of each(listed.maps)) done.push({ ...convertMapCommand(name), name: `map ${name}` })
+  for (const [name] of each(listed.maps)) done.push({ ...convertMapCommand(name, search, { sounds }), name: `map ${name}` })
   convertEach('model', convertModel, listed.models)
   convertEach('character', convertSkin, listed.characters)
   convertEach('weapon', convertWeaponCommand, listed.weapons)
