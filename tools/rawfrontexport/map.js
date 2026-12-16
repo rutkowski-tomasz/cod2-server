@@ -4,7 +4,7 @@ import { writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readBsp } from '../shared/bsp.js'
 import { parseMaterial } from '../shared/material.js'
-import { readFog } from '../shared/fog.js'
+import { readFog, readMapScript } from '../shared/fog.js'
 import { parseVec } from '../mapview/math.js'
 import { Gltf } from './gltf.js'
 import { materials, writeIwiPng } from './materials.js'
@@ -16,8 +16,9 @@ import { layerFinder, lift } from './layers.js'
 import { floorFinder } from './floor.js'
 import { triggerOf } from './triggers.js'
 import { writeSource, nameCopiesApart } from './source.js'
-import { uniqueName } from './names.js'
+import { uniqueName, assetName } from './names.js'
 import { luauModule } from './luau.js'
+import { ambientAlias, convertAmbient } from './ambient.js'
 import { mapPoint, mapDirection, yawOf, modelAngles, METRES_PER_INCH } from './axes.js'
 import { round, toMillimetre, toThousandth, hexColour } from './numbers.js'
 
@@ -43,9 +44,9 @@ const CONVERTERS = {
 }
 
 // Converts the map `name`, found by `search`, into its sources under `content` and the mod's files under `mod`, its
-// fog read from its script in `search` or `scriptDir`. Gives the files written, warnings and how many objects of each
-// kind the source holds.
-export function convertMap(name, search, { content, mod, scriptDir }) {
+// fog and ambient loop read from its script in `search` or `scriptDir`, the loop's sound converted once a run as
+// `sounds` keeps them. Gives the files written, warnings and how many objects of each kind the source holds.
+export function convertMap(name, search, { content, mod, scriptDir, sounds = new Map() }) {
   const buffer = search.read(`maps/mp/${name}.d3dbsp`)
   if (!buffer) throw new Error(`map not found: maps/mp/${name}.d3dbsp`)
   const bsp = readBsp(buffer)
@@ -77,6 +78,7 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
     floor: floorFinder(bsp.models[0].brushes, bsp.collisionTriangles),
     props: new Map(),
     partFiles: new Set(['world']),
+    targetedSpawns: [],
   }
   map.ambient = mapAmbient(worldspawn, bsp.lightmaps.length > 0 ? lightmapLight(bsp.models[0], bsp.vertex, bsp.lightmaps, looks) : undefined)
   const objects = []
@@ -106,6 +108,7 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   for (const [material, look] of map.skipped) if (look.why && !map.drawn.has(material)) map.warnings.push(`${material}: ${look.why}, not drawn`)
   if (unconverted.size) map.warnings.push(`left out: ${[...unconverted].map(([classname, count]) => `${count} ${classname}`).join(', ')}`)
 
+  numberTargetedSpawns(map.targetedSpawns)
   nameCopiesApart(objects, new Set(Object.values(SPAWNS)))
   const source = join(content, 'maps', name, `${name}.map.jsonc`)
   writeSource(source, objects)
@@ -121,7 +124,11 @@ export function convertMap(name, search, { content, mod, scriptDir }) {
   writeFileSync(ownPath, `${JSON.stringify(own, null, 2)}\n`)
   const northPath = join(mod, 'maps', name, 'north.shared.luau')
   writeFileSync(northPath, northModule(name, worldspawn))
-  map.files.push(...files, ownPath, northPath)
+  const ambient = convertAmbient(name, ambientAlias(readMapScript(name, search, scriptDir)), search, content, sounds)
+  const ambientPath = join(mod, 'maps', name, 'ambient.server.luau')
+  writeFileSync(ambientPath, ambient.module)
+  map.files.push(...files, ownPath, northPath, ...ambient.files, ambientPath)
+  map.warnings.push(...ambient.warnings)
   return { files: map.files, warnings: map.warnings, counts: count(objects) }
 }
 
@@ -157,8 +164,20 @@ function drawMeshes(model, gltf, map) {
   }
 }
 
+// A spawn as a marker; one with a targetname, as a stage's on nL's stage maps, named after it too
+// (numberTargetedSpawns).
 function spawn({ classname, keys, origin }, map) {
-  return { kind: 'marker', name: SPAWNS[classname], position: metres(map.floor(origin)), yaw: yawOf(yawOfEntity(keys)) }
+  const marker = { kind: 'marker', name: SPAWNS[classname], position: metres(map.floor(origin)), yaw: yawOf(yawOfEntity(keys)) }
+  if (!keys.targetname) return marker
+  marker.name = `${marker.name}_${assetName(keys.targetname)}`
+  map.targetedSpawns.push(marker)
+  return marker
+}
+
+// Names each spawn of `spawns` <spawn>_<targetname>_<n>, from 0 in file order, a lone one too, so a mod takes one
+// targetname's with markers("spawn_allies_<targetname>_*") and every one with markers("spawn_allies*").
+export function numberTargetedSpawns(spawns) {
+  for (const [name, copies] of Map.groupBy(spawns, (spawn) => spawn.name)) copies.forEach((spawn, n) => { spawn.name = `${name}_${n}` })
 }
 
 function intermission({ keys, origin }) {
