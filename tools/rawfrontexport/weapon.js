@@ -12,6 +12,7 @@ import { modelPoint } from './axes.js'
 import { poseAt, compose, invert, keyAt, turnOf, degreesOf } from './pose.js'
 import { handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
+import { toMillimetre } from './numbers.js'
 import { isMelee, aims, isThrowable, isTurret, itemOf, whyLeftOut } from './item.js'
 import { convertWeaponSounds } from './weapon-sounds.js'
 import { convertWeaponEffects } from './weapon-effects.js'
@@ -146,10 +147,37 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
     mkdirSync(dirname(out), { recursive: true })
     renameSync(converting, out)
     const lengths = Object.fromEntries(clips.map((clip) => [clip.name, Math.max(1, anims[clip.anim].frames - 1) / anims[clip.anim].fps]))
-    return { anims, clips, lengths, skipped: written.skipped }
+    const hip = isMelee(file) || isThrowable(file) ? null : hipOffset(rig.bones, idle, rootIndex, glbTranslation(join(out, `${name}.glb`), 'muzzle'))
+    return { anims, clips, lengths, hipOffset: hip, skipped: written.skipped }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
+}
+
+// Where Raw Front holds every weapon at the hip: its model's origin before the eye, in metres to the left, up and ahead
+// (its axes, as modelPoint's). Raw Front's docs do not give it (concepts/item-files/aiming.md); its scene::viewmodel's
+// REST does.
+const RAW_FRONT_HIP = [-0.15, -0.13, 0.25]
+// Raw Front holds a weapon at the hip unturned. CoD2's idle turns a gun's weapon joint by under 7°, but nL's
+// panzerschreck's by 50°: a gun turned so far, matched at its muzzle, would be wrong everywhere else on it.
+const MOST_HIP_TURN = 10
+
+// The `hip_offset` (concepts/item-files/aiming.md) that holds a gun at the hip where CoD2's viewmodel holds it: its
+// muzzle where the idle's first frame puts tag_flash, the converted model's marker at `muzzle`; `idle`, poseAt's of
+// `bones`, its weapon joint `rootIndex`. None for a gun without tag_flash or turned further than MOST_HIP_TURN.
+export function hipOffset(bones, idle, rootIndex, muzzle) {
+  const flash = bones.findIndex((bone) => bone.name === 'tag_flash')
+  const turn = (2 * Math.acos(Math.min(1, Math.abs(idle[rootIndex].rotation[3]))) * 180) / Math.PI
+  if (flash < 0 || !muzzle || turn > MOST_HIP_TURN) return null
+  const [left, up, forward] = modelPoint(idle[flash].translation).map((metres, axis) => toMillimetre(metres - RAW_FRONT_HIP[axis] - muzzle[axis]))
+  return { right: -left || 0, up, forward }
+}
+
+// The translation of the node `name` in the glTF binary `file`, or null.
+function glbTranslation(file, name) {
+  const bytes = readFileSync(file)
+  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'))
+  return json.nodes.find((node) => node.name === name)?.translation ?? null
 }
 
 // A turret's model, the xmodel `xmodel` a script places it as (nL's browning.gsc sets weapon_30cal on its
@@ -236,7 +264,7 @@ export function convertWeapon(weapon, search, paths, { tools, turn, model: turre
     else files.push(image.file)
     if (as && !image.why) notes.push(`kill icon ${image.path}: ${Math.round((KILL_ICON_HEIGHT * image.width) / image.height)} px wide at ${KILL_ICON_HEIGHT} high, for WIDTHS in the mod's weapons/icons.shared.luau`)
   }
-  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange, effects: fired.effects, projectile: fired.projectile })
+  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, hipOffset: model.hipOffset, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange, effects: fired.effects, projectile: fired.projectile })
   warnings.push(...itemWarnings)
   const itemPath = join(paths.mod, 'weapons', name, `${name}.item.luau`)
   mkdirSync(dirname(itemPath), { recursive: true })

@@ -48,7 +48,7 @@ export function whyLeftOut(file, model) {
 // `soundRange` in metres or null, the paths of its `effects` (`{ muzzle, ownMuzzle, shell }`, each optional) and, for a
 // throwable or a weapon firing a projectile, the paths of its `projectile`'s files (projectileOf's). Gives the item and
 // the warnings: each key of `file` it drops, and a hit location whose sides differ.
-export function itemOf(file, { model, sounds, ownSounds, soundRange, effects = {}, projectile = {} }) {
+export function itemOf(file, { model, hipOffset, sounds, ownSounds, soundRange, effects = {}, projectile = {} }) {
   const read = new Set()
   const number = (key) => {
     read.add(key)
@@ -127,6 +127,8 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange, effects = {
     item.is_turned_while_reloading = false
     if (aims(file)) {
       item.aim_fov = number('adsZoomFov')
+      // CoD2 draws the viewmodel at the view's field of view, cg_fov at the hip, as Raw Front's default gun_fov, 80.
+      item.aim_gun_fov = item.aim_fov
       item.sights_up_seconds = number('adsTransInTime')
       item.sights_down_seconds = number('adsTransOutTime')
       item.aim_spread = number('adsSpread')
@@ -139,6 +141,7 @@ export function itemOf(file, { model, sounds, ownSounds, soundRange, effects = {
       if (flag('adsFire')) item.can_fire_from_hip = false
     }
     read.add('aimDownSight')
+    if (hipOffset) item.hip_offset = hipOffset
     Object.assign(item, melee)
     if (soundRange !== null) item.sound_range = soundRange
     if (effects.muzzle) item.muzzle_effect = effects.muzzle

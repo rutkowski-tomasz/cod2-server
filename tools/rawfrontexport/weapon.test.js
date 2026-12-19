@@ -7,7 +7,7 @@ import { join, dirname } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { createSearch } from '../shared/assets.js'
-import { convertWeapon, writeMaxAmmoModule, clipsOf, weaponJoint, withNamedBones, heldTurn, withThrowableRest } from './weapon.js'
+import { convertWeapon, hipOffset, writeMaxAmmoModule, clipsOf, weaponJoint, withNamedBones, heldTurn, withThrowableRest } from './weapon.js'
 import { turnOf, degreesOf } from './pose.js'
 import { joinRigs, rigidPieces } from './skinned.js'
 import { parseMaterial } from '../shared/material.js'
@@ -40,8 +40,22 @@ test('mp40_mp converts into a weapon, its animations, sounds and item file', { s
   assert.ok(entries.some((entry) => entry.name === 'weap_mp40_fire'))
   assert.ok(existsSync(join(repo, 'content/sounds/weap_mp40_fire.wav')))
   assert.match(item, /muzzle_effect = "effects\/muzzleflashes_\w+"/)
+  // Its muzzle where CoD2's idle puts tag_flash: 6.6 cm left of, 7.8 cm under and 13.7 cm nearer than Raw Front's place.
+  assert.match(item, /hip_offset = \{\n\t\tright = -0\.066,\n\t\tup = -0\.078,\n\t\tforward = -0\.137,\n\t\}/)
+  assert.match(item, /aim_gun_fov = 65,/)
   assert.ok(existsSync(join(repo, 'content/images/kill_mp40.png')))
   assert.ok(notes.some((note) => /^kill icon images\/kill_mp40: \d+ px wide at 80 high/.test(note)), notes.join('\n'))
+})
+
+test('a gun\'s hip_offset moves its muzzle to where CoD2\'s idle holds tag_flash, but not a gun turned far, nor one without', () => {
+  const unturned = [0, 0, 0, 1]
+  const bones = [{ name: 'j_gun' }, { name: 'tag_flash' }]
+  // tag_flash 28 inches ahead, 3 to the right and 4 under the eye; Raw Front's muzzle 0.6 m ahead of its origin.
+  const idle = [{ rotation: unturned, translation: [0, 0, 0] }, { rotation: unturned, translation: [28, -3, -4] }]
+  assert.deepEqual(hipOffset(bones, idle, 0, [0, 0.1, 0.6]), { right: -0.074, up: -0.072, forward: -0.139 })
+  assert.equal(hipOffset([{ name: 'j_gun' }], idle, 0, [0, 0.1, 0.6]), null)
+  const turned = [{ rotation: [0, 0, Math.sin(Math.PI / 12), Math.cos(Math.PI / 12)], translation: [0, 0, 0] }, idle[1]]
+  assert.equal(hipOffset(bones, turned, 0, [0, 0.1, 0.6]), null)
 })
 
 test('clips take the names Raw Front plays, one of an xanim its fallback plays left out', () => {
