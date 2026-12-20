@@ -24,8 +24,8 @@ const KILL_ICON_HEIGHT = 80
 
 // Each view animation (gunAnims') by the name Raw Front plays it as, the idle first: the weapon rests as the first
 // animation starts. `aimed` ones play with the sights up; `like` names the animation Raw Front plays in its place, so
-// one of the same xanim is left out. CoD2's adsUpAnim and adsDownAnim are left out: Raw Front holds a weapon at the hip
-// where it holds every weapon, not where CoD2's viewmodel does, so it moves the weapon to the eye and back itself.
+// one of the same xanim is left out. CoD2's adsUpAnim and adsDownAnim are left out: Raw Front moves the weapon from where it
+// holds it at the hip (its hip_offset) to the eye and back itself.
 const CLIPS = [
   { anim: 'idle', name: 'idle', key: 'idleAnim' },
   { anim: 'idleEmpty', name: 'idle_empty', key: 'emptyIdleAnim', like: 'idleAnim' },
@@ -147,7 +147,7 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
     mkdirSync(dirname(out), { recursive: true })
     renameSync(converting, out)
     const lengths = Object.fromEntries(clips.map((clip) => [clip.name, Math.max(1, anims[clip.anim].frames - 1) / anims[clip.anim].fps]))
-    const hip = isMelee(file) || isThrowable(file) ? null : hipOffset(rig.bones, idle, rootIndex, glbTranslation(join(out, `${name}.glb`), 'muzzle'))
+    const hip = isMelee(file) || isThrowable(file) ? null : hipOffset(rig.bones, idle, rootIndex, glbPosition(join(out, `${name}.glb`), 'muzzle'))
     return { anims, clips, lengths, hipOffset: hip, skipped: written.skipped }
   } finally {
     rmSync(folder, { recursive: true, force: true })
@@ -173,11 +173,30 @@ export function hipOffset(bones, idle, rootIndex, muzzle) {
   return { right: -left || 0, up, forward }
 }
 
-// The translation of the node `name` in the glTF binary `file`, or null.
-function glbTranslation(file, name) {
+// Where the node `name` is in the model's frame of the glTF binary `file`, through every node above it, or null. The
+// minigun's muzzle hangs from j_gun, not from the root.
+function glbPosition(file, name) {
   const bytes = readFileSync(file)
-  const json = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8'))
-  return json.nodes.find((node) => node.name === name)?.translation ?? null
+  const nodes = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')).nodes
+  let index = nodes.findIndex((node) => node.name === name)
+  if (index < 0) return null
+  let position = [0, 0, 0]
+  while (index >= 0) {
+    const { translation = [0, 0, 0], rotation = [0, 0, 0, 1], scale = [1, 1, 1] } = nodes[index]
+    position = rotated(rotation, position.map((value, axis) => value * scale[axis])).map((value, axis) => value + translation[axis])
+    const child = index
+    index = nodes.findIndex((node) => node.children?.includes(child))
+  }
+  return position
+}
+
+// `point` turned by the quaternion `[x, y, z, w]`.
+function rotated([x, y, z, w], point) {
+  const [px, py, pz] = point
+  const tx = 2 * (y * pz - z * py)
+  const ty = 2 * (z * px - x * pz)
+  const tz = 2 * (x * py - y * px)
+  return [px + w * tx + (y * tz - z * ty), py + w * ty + (z * tx - x * tz), pz + w * tz + (x * ty - y * tx)]
 }
 
 // A turret's model, the xmodel `xmodel` a script places it as (nL's browning.gsc sets weapon_30cal on its

@@ -26,7 +26,7 @@ function scratch(context) {
 
 test('mp40_mp converts into a weapon, its animations, sounds and item file', { skip: !existsSync(TOOLS) && `no ${TOOLS}` }, (context) => {
   const repo = scratch(context)
-  writeFileSync(join(repo, '.rawfront-build'), '0.17\n')
+  writeFileSync(join(repo, '.rawfront-build'), '0.19-preview.2\n')
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
   const { name, entries, notes } = convertWeapon('mp40_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
   assert.equal(name, 'mp40')
