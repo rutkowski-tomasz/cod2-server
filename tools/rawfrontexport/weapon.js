@@ -234,7 +234,7 @@ export function convertWeapon(weapon, search, paths, { tools, turn, model: turre
   const name = weaponName(weapon)
   const leftOut = (why) => {
     for (const folder of [paths.content, paths.mod]) rmSync(join(folder, 'weapons', name), { recursive: true, force: true })
-    for (const file of [`effects/${name}_trail.fx.json`, `effects/${name}_burst.fx.json`, `images/kill_${name}.png`]) rmSync(join(paths.content, file), { force: true })
+    for (const file of [`effects/${name}_trail.effect.jsonc`, `effects/${name}_burst.effect.jsonc`, `images/kill_${name}.png`]) rmSync(join(paths.content, file), { force: true })
     writeMaxAmmoModule(paths, name, null)
     return { name, files: [], entries: [], warnings: [`${why}, left out`], notes: [] }
   }

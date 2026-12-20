@@ -1,5 +1,5 @@
 // A CoD2 effect (`.efx`) as a Raw Front effect file (`modding/effects.md`), by IN-114's CoD2 key table: each element's
-// keys as fxview's sim.js reads them (shared/efx-normalize.js), into `content/effects/<name>.fx.json`, its materials' images as
+// keys as fxview's sim.js reads them (shared/efx-normalize.js), into `content/effects/<name>.effect.jsonc`, its materials' images as
 // PNGs beside it, the xmodels its model particles draw as props and the effects it runs converted too. What Raw Front
 // 0.17's format cannot say is dropped and warned of.
 import { createHash } from 'node:crypto'
@@ -135,7 +135,7 @@ function convertEffect(fx, search, content, effects) {
     if (!effect[list].length && list !== 'emitters') delete effect[list]
   }
   writeEffect(content, name, effect)
-  files.push(join(folder, `${name}.fx.json`))
+  files.push(join(folder, `${name}.effect.jsonc`))
   return { path, effect, files, warnings: [...new Set(warnings)] }
 }
 
@@ -147,9 +147,9 @@ export function fitted(effect, image) {
   return `${image.slice(0, room - 9)}_${createHash('sha1').update(image).digest('hex').slice(0, 8)}`
 }
 
-// Writes `effect` as `<content>/effects/<name>.fx.json`. Gives its file.
+// Writes `effect` as `<content>/effects/<name>.effect.jsonc`. Gives its file.
 export function writeEffect(content, name, effect) {
-  const file = join(content, 'effects', `${name}.fx.json`)
+  const file = join(content, 'effects', `${name}.effect.jsonc`)
   mkdirSync(join(content, 'effects'), { recursive: true })
   writeFileSync(file, `${json(effect)}\n`)
   return file

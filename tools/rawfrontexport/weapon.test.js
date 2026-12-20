@@ -73,7 +73,7 @@ test('a turret with no model writes nothing, says why and removes what an earlie
   const paths = { repo, content: join(repo, 'content'), mod: join(repo, 'nl-infected') }
   const earlier = [
     join(paths.mod, 'weapons', '30cal_stand', '30cal_stand.item.luau'),
-    ...['effects/30cal_stand_trail.fx.json', 'effects/30cal_stand_burst.fx.json', 'images/kill_30cal_stand.png'].map((file) => join(paths.content, file)),
+    ...['effects/30cal_stand_trail.effect.jsonc', 'effects/30cal_stand_burst.effect.jsonc', 'images/kill_30cal_stand.png'].map((file) => join(paths.content, file)),
   ]
   for (const file of earlier) mkdirSync(dirname(file), { recursive: true }), writeFileSync(file, '{}\n')
   const done = convertWeapon('30cal_stand_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })

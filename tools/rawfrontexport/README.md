@@ -22,7 +22,7 @@ node --test tools/rawfrontexport/*.test.js
 
 `--out` is the mod's repo: sources go into its `content/`, the files the mod reads as they are into its `nl-infected/`. `all` writes into the folder of its `convert.jsonc`. `--tools` is Raw Front's published `rawfront-tools`, which `weapon` runs for its `convert`, in the repo, so its `.rawfront-build` picks the build.
 
-`<map>` is an `~/Dev/nl-cod2-library/src/iwds` name, a map's `.iwd`, or a stock name like `mp_harbor`. Assets come from the map's iwd, then from the same sources as the other tools: stock CoD2 in `~/Dev/cod2-binaries`, then nL's `~/Dev/nl-cod2-zom-iwds/iwds`. The fog and the ambient loop come from the map's script, in the iwd or in `~/Dev/nl-cod2-library/src/scripts`. A skin is one of nL's `skins_config.gsc`. No dependencies beyond Node: MP3s decode in WebAssembly (`minimp3/`). It is built for Raw Front 0.17: run `rawfront-tools` in a folder whose `.rawfront-build` holds `0.17`.
+`<map>` is an `~/Dev/nl-cod2-library/src/iwds` name, a map's `.iwd`, or a stock name like `mp_harbor`. Assets come from the map's iwd, then from the same sources as the other tools: stock CoD2 in `~/Dev/cod2-binaries`, then nL's `~/Dev/nl-cod2-zom-iwds/iwds`. The fog and the ambient loop come from the map's script, in the iwd or in `~/Dev/nl-cod2-library/src/scripts`. A skin is one of nL's `skins_config.gsc`. No dependencies beyond Node: MP3s decode in WebAssembly (`minimp3/`). It is built for Raw Front 0.19-preview.2: run `rawfront-tools` in a folder whose `.rawfront-build` holds `0.19-preview.2`.
 
 The test converts mp_box, mp40_mp and flesh_hit, the last two through `/usr/local/bin/rawfront-tools` (`RAWFRONT_TOOLS` names another), skipped without it; the rest runs on made-up inputs.
 
@@ -71,8 +71,8 @@ Each list may be an object of settings by name instead. `all` also writes the re
 | `nl-infected/weapons/<weapon>/<weapon>.item.luau` | its item file |
 | `nl-infected/weapons/max_ammo.shared.luau` | each weapon's CoD2 `maxAmmo`, by its item's name, for the mod's HUD to tell low ammo, as Raw Front 0.17's item files take no such key; written from `content/weapons/max_ammo.json`, which keeps them between runs and is not shipped |
 | `content/props/cod2/<xmodel>/<xmodel>.gltf` | a throwable's or a launcher's `projectileModel`, the model that flies |
-| `content/effects/<fx path, / as _>.fx.json` | each effect: `fx/impacts/flesh_hit` is `effects/impacts_flesh_hit`; its images as PNGs beside it, a mark's as `<image>_mark.png`, a distortion's as `<image>_distortion.png`, an image whose texture name, `<effect>_<image>`, would pass Raw Front's 64 bytes cut to fit and ended with a hash of its name; the effects it runs and the xmodels its particles draw converted too |
-| `content/effects/<weapon>_trail.fx.json`, `<weapon>_burst.fx.json` | a projectile's trail, riding it, and its burst |
+| `content/effects/<fx path, / as _>.effect.jsonc` | each effect: `fx/impacts/flesh_hit` is `effects/impacts_flesh_hit`; its images as PNGs beside it, a mark's as `<image>_mark.png`, a distortion's as `<image>_distortion.png`, an image whose texture name, `<effect>_<image>`, would pass Raw Front's 64 bytes cut to fit and ended with a hash of its name; the effects it runs and the xmodels its particles draw converted too |
+| `content/effects/<weapon>_trail.effect.jsonc`, `<weapon>_burst.effect.jsonc` | a projectile's trail, riding it, and its burst |
 | `content/sounds/<alias>.wav`, `<alias>_2.wav`… | each sound alias's files, WAV or MP3, one channel of 16 bits, baked at the middle of its volume range |
 | `nl-infected/sounds/aliases.shared.luau` | each alias converted: its sounds, volume and pitch ranges, for a mod's scripted plays; written from `content/sounds/aliases.json`, which keeps them between runs and is not shipped |
 | `content/images/<material>.png` | an image, and a weapon's `hudIcon`, for the mod's HUD; Raw Front 0.17's items have no icon |
