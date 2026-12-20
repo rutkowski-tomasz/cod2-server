@@ -12,6 +12,7 @@ import { modelPoint } from './axes.js'
 import { poseAt, compose, invert, keyAt, turnOf, degreesOf } from './pose.js'
 import { handsSkeleton, skeletonFile } from './skeletons.js'
 import { assetName } from './names.js'
+import { toMillimetre } from './numbers.js'
 import { isMelee, aims, isThrowable, isTurret, itemOf, whyLeftOut } from './item.js'
 import { convertWeaponSounds } from './weapon-sounds.js'
 import { convertWeaponEffects } from './weapon-effects.js'
@@ -23,8 +24,8 @@ const KILL_ICON_HEIGHT = 80
 
 // Each view animation (gunAnims') by the name Raw Front plays it as, the idle first: the weapon rests as the first
 // animation starts. `aimed` ones play with the sights up; `like` names the animation Raw Front plays in its place, so
-// one of the same xanim is left out. CoD2's adsUpAnim and adsDownAnim are left out: Raw Front holds a weapon at the hip
-// where it holds every weapon, not where CoD2's viewmodel does, so it moves the weapon to the eye and back itself.
+// one of the same xanim is left out. CoD2's adsUpAnim and adsDownAnim are left out: Raw Front moves the weapon from where it
+// holds it at the hip (its hip_offset) to the eye and back itself.
 const CLIPS = [
   { anim: 'idle', name: 'idle', key: 'idleAnim' },
   { anim: 'idleEmpty', name: 'idle_empty', key: 'emptyIdleAnim', like: 'idleAnim' },
@@ -146,10 +147,56 @@ export function convertWeaponModel(weapon, file, search, { repo, content }, { to
     mkdirSync(dirname(out), { recursive: true })
     renameSync(converting, out)
     const lengths = Object.fromEntries(clips.map((clip) => [clip.name, Math.max(1, anims[clip.anim].frames - 1) / anims[clip.anim].fps]))
-    return { anims, clips, lengths, skipped: written.skipped }
+    const hip = isMelee(file) || isThrowable(file) ? null : hipOffset(rig.bones, idle, rootIndex, glbPosition(join(out, `${name}.glb`), 'muzzle'))
+    return { anims, clips, lengths, hipOffset: hip, skipped: written.skipped }
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
+}
+
+// Where Raw Front holds every weapon at the hip: its model's origin before the eye, in metres to the left, up and ahead
+// (its axes, as modelPoint's). Raw Front's docs do not give it (concepts/item-files/aiming.md); its scene::viewmodel's
+// REST does.
+const RAW_FRONT_HIP = [-0.15, -0.13, 0.25]
+// Raw Front holds a weapon at the hip unturned. CoD2's idle turns a gun's weapon joint by under 7°, but nL's
+// panzerschreck's by 50°: a gun turned so far, matched at its muzzle, would be wrong everywhere else on it.
+const MOST_HIP_TURN = 10
+
+// The `hip_offset` (concepts/item-files/aiming.md) that holds a gun at the hip where CoD2's viewmodel holds it: its
+// muzzle where the idle's first frame puts tag_flash, the converted model's marker at `muzzle`; `idle`, poseAt's of
+// `bones`, its weapon joint `rootIndex`. None for a gun without tag_flash or turned further than MOST_HIP_TURN.
+export function hipOffset(bones, idle, rootIndex, muzzle) {
+  const flash = bones.findIndex((bone) => bone.name === 'tag_flash')
+  const turn = (2 * Math.acos(Math.min(1, Math.abs(idle[rootIndex].rotation[3]))) * 180) / Math.PI
+  if (flash < 0 || !muzzle || turn > MOST_HIP_TURN) return null
+  const [left, up, forward] = modelPoint(idle[flash].translation).map((metres, axis) => toMillimetre(metres - RAW_FRONT_HIP[axis] - muzzle[axis]))
+  return { right: -left || 0, up, forward }
+}
+
+// Where the node `name` is in the model's frame of the glTF binary `file`, through every node above it, or null. The
+// minigun's muzzle hangs from j_gun, not from the root.
+function glbPosition(file, name) {
+  const bytes = readFileSync(file)
+  const nodes = JSON.parse(bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')).nodes
+  let index = nodes.findIndex((node) => node.name === name)
+  if (index < 0) return null
+  let position = [0, 0, 0]
+  while (index >= 0) {
+    const { translation = [0, 0, 0], rotation = [0, 0, 0, 1], scale = [1, 1, 1] } = nodes[index]
+    position = rotated(rotation, position.map((value, axis) => value * scale[axis])).map((value, axis) => value + translation[axis])
+    const child = index
+    index = nodes.findIndex((node) => node.children?.includes(child))
+  }
+  return position
+}
+
+// `point` turned by the quaternion `[x, y, z, w]`.
+function rotated([x, y, z, w], point) {
+  const [px, py, pz] = point
+  const tx = 2 * (y * pz - z * py)
+  const ty = 2 * (z * px - x * pz)
+  const tz = 2 * (x * py - y * px)
+  return [px + w * tx + (y * tz - z * ty), py + w * ty + (z * tx - x * tz), pz + w * tz + (x * ty - y * tx)]
 }
 
 // A turret's model, the xmodel `xmodel` a script places it as (nL's browning.gsc sets weapon_30cal on its
@@ -206,7 +253,7 @@ export function convertWeapon(weapon, search, paths, { tools, turn, model: turre
   const name = weaponName(weapon)
   const leftOut = (why) => {
     for (const folder of [paths.content, paths.mod]) rmSync(join(folder, 'weapons', name), { recursive: true, force: true })
-    for (const file of [`effects/${name}_trail.fx.json`, `effects/${name}_burst.fx.json`, `images/kill_${name}.png`]) rmSync(join(paths.content, file), { force: true })
+    for (const file of [`effects/${name}_trail.effect.jsonc`, `effects/${name}_burst.effect.jsonc`, `images/kill_${name}.png`]) rmSync(join(paths.content, file), { force: true })
     writeMaxAmmoModule(paths, name, null)
     return { name, files: [], entries: [], warnings: [`${why}, left out`], notes: [] }
   }
@@ -236,7 +283,7 @@ export function convertWeapon(weapon, search, paths, { tools, turn, model: turre
     else files.push(image.file)
     if (as && !image.why) notes.push(`kill icon ${image.path}: ${Math.round((KILL_ICON_HEIGHT * image.width) / image.height)} px wide at ${KILL_ICON_HEIGHT} high, for WIDTHS in the mod's weapons/icons.shared.luau`)
   }
-  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange, effects: fired.effects, projectile: fired.projectile })
+  const { item, warnings: itemWarnings } = itemOf(file, { model: `weapons/${name}`, hipOffset: model.hipOffset, sounds: heard.others, ownSounds: heard.own, soundRange: heard.soundRange, effects: fired.effects, projectile: fired.projectile })
   warnings.push(...itemWarnings)
   const itemPath = join(paths.mod, 'weapons', name, `${name}.item.luau`)
   mkdirSync(dirname(itemPath), { recursive: true })
