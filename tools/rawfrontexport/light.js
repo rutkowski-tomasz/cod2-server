@@ -1,4 +1,4 @@
-// CoD2's light that Raw Front 0.17 has no light for, as a glow on each drawn surface: its ambient, the floor of its
+// CoD2's light that Raw Front has no light for, as a glow on each drawn surface: its ambient, the floor of its
 // lightmaps, or all of it on a map without lightmaps; and the hue CoD2 takes a `_color` as.
 import { parseVec } from '../mapview/math.js'
 import { newell } from './collision.js'
@@ -127,7 +127,7 @@ export const luma = ([red, green, blue]) => 0.2126 * red + 0.7152 * green + 0.07
 // An sRGB-encoded channel's linear light.
 export const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 
-// Raw Front 0.17's tone map, Narkowicz's ACES fit, of the linear light `x`.
+// Raw Front's tone map, Narkowicz's ACES fit, of the linear light `x`.
 export const toneMapped = (x) => (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)
 
 // The light the tone map maps to `shown`, the root of (2.43 shown - 2.51) x² + (0.59 shown - 0.03) x + 0.14 shown.

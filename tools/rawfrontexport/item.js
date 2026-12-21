@@ -37,10 +37,10 @@ export const firesProjectile = (file) => typeOf(file) === 'projectile' || (typeO
 // A turret (`weaponClass` turret, as nL's 30cal_stand_mp), which a map or a script places.
 export const isTurret = (file) => file.weaponClass === 'turret'
 // Why the weapon file `file` makes no Raw Front weapon, or null: a turret with no `model`, the xmodel a script places
-// it as, which its file does not name; binoculars, which Raw Front 0.17 has none of.
+// it as, which its file does not name; binoculars, which Raw Front has none of.
 export function whyLeftOut(file, model) {
   if (isTurret(file) && !model) return 'a turret converts only with its "model" in convert.jsonc, the xmodel a script places it as'
-  if (!['bullet', 'grenade', 'projectile'].includes(typeOf(file))) return `weaponType ${file.weaponType} does not convert: Raw Front 0.17 has none`
+  if (!['bullet', 'grenade', 'projectile'].includes(typeOf(file))) return `weaponType ${file.weaponType} does not convert: Raw Front has none`
   return null
 }
 
@@ -201,7 +201,7 @@ function throwableOf(file, item, { number, flag, read, sounds, ownSounds, projec
 }
 
 // A turret as the item its gunner holds out of sight while the mod's model of it on the map turns with them
-// (`entity:turn_with`, `p:hide_item`): Raw Front 0.17 has no turret. It fires as CoD2's turret fires (g_misc_mp.c
+// (`entity:turn_with`, `p:hide_item`): Raw Front has no turret. It fires as CoD2's turret fires (g_misc_mp.c
 // Fire_Lead): a bullet from the gunner's eye every fireTime, in a cone of playerSpread wherever they stand, with no
 // kick, ammo or reload. Its leftArc, rightArc, topArc, bottomArc and playerPositionDist are the mod's, for
 // `p:limit_view` and where it stands the gunner; its loopFireSound plays while it fires and its stopFireSound as it stops.
@@ -242,7 +242,7 @@ function turretOf(file, item, { number, flag, read, sounds, ownSounds, effects, 
 // The projectile of a throwable or of a weapon firing one (`concepts/item-files/projectiles.md`): CoD2's grenade
 // falls, spinning, and a rocket flies straight; one of projImpactExplode bursts as it touches anything, another
 // bounces off, keeping the mean of its default parallel and perpendicular bounce, until its fuse burns. One of
-// projExplosionType none bursts only once it rests on the ground (g_missile_mp.c 157-160), which Raw Front 0.17
+// projExplosionType none bursts only once it rests on the ground (g_missile_mp.c 157-160), which Raw Front
 // cannot wait for, so it bounces, whatever its projImpactExplode, and bursts by its fuse or the mod. It bursts
 // with radius damage whenever its explosionRadius is over 0, as G_ExplodeMissile does. A direct hit's damage is the
 // mod's. `model`, `trail_effect`, `touch_sound` and `burst_effect` are the paths of its files, each optional but

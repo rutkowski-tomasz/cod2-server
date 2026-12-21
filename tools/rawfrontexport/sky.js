@@ -42,7 +42,7 @@ export function writeMapSky({ name, worldspawn, sky, search, content, mod }) {
   const skyFile = { time_of_day: isNight ? 'night' : 'day', sun_light: color.map((c) => toThousandth(c * light * SUN_LIGHT_SCALE)) }
   if (isNight) skyFile.brightness = NIGHT_BRIGHTNESS
   // The sky is built twice: in the mod's skies/, where the import's check of the map's file looks for it, and in the
-  // map's own skies/, where Raw Front 0.17's tools look for it when they draw the map, through the map's folder and
+  // map's own skies/, where Raw Front's tools look for it when they draw the map, through the map's folder and
   // stock alone. The game finds the map's copy first.
   const hdr = join(content, 'skies', `${name}.hdr`)
   const mapCopy = join(content, 'maps', name, 'skies', `${name}.hdr`)
