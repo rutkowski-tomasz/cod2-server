@@ -1,0 +1,4 @@
+# Each <gun>.png: modelview before | modelview after | Raw Front as nl-infected-rawfront#39 merged it, at the hip (top)
+# and aimed (bottom), each 1280x720, joined by a script.
+node tools/modelview/modelview.js render <gun>_mp --times 0 --size 1280x720 --bg light --grid off -o <gun>_hip.png
+node tools/modelview/modelview.js render <gun>_mp --anim aimed --size 1280x720 --bg light --grid off -o <gun>_aim.png
