@@ -224,7 +224,7 @@ export function convertTurretModel(name, xmodel, search, content) {
 
 const MAX_AMMO_HEAD = `-- Written by cod2-server's rawfrontexport: each converted weapon's maxAmmo, by its item's name, the most rounds
 -- CoD2 lets a player hold of it besides its magazine, which its HUD reads for low ammo (cg_newDraw_mp.c's
--- CG_CheckPlayerForLowAmmo). Raw Front 0.17's item files take no such key.
+-- CG_CheckPlayerForLowAmmo). Raw Front's item files take no such key.
 return {
 `
 

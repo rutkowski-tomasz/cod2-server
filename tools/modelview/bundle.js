@@ -45,7 +45,7 @@ export function buildModelBundle(target, search, { anims = [], attach = [], hand
     const handsRig = handModel && buildRig([xmodelPath(handModel)], search)
     if (gun && handsRig) {
       const { anims: own, flash, ...gunRig } = gun
-      out.first = { rig: handsRig, gun: gunRig, anims: Object.fromEntries(Object.entries(own).filter(([, a]) => a)), start: 'idle', eye: true }
+      out.first = { rig: handsRig, gun: gunRig, anims: Object.fromEntries(Object.entries(own).filter(([, a]) => a)), start: 'idle', eye: true, aimFov: Number(weapon.adsZoomFov) }
     } else missing.push(`first person: ${[handModel, weapon.gunModel].filter(Boolean).map(xmodelPath).join(' or ') || 'no handModel or gunModel'}`)
     const player = buildRig(body.map(xmodelPath), search)
     if (player) {

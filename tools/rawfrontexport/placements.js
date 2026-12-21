@@ -1,5 +1,5 @@
 // nL's tables of places, exported as CSV with a header row, as Luau modules of the server's alone: each map's
-// placements.server.luau and the mod's rotation.server.luau. Raw Front 0.17 gives a mod no call to read a data file,
+// placements.server.luau and the mod's rotation.server.luau. Raw Front gives a mod no call to read a data file,
 // and sends clients every .jsonc of a layer, so a module is how the gametype reads them: `require("placements")` finds
 // the map played's copy, in its layer, and no client is sent a .server.luau. nL keeps its numbers as integers of a
 // thousandth (`int(origin * 1000)`), its lengths in inches.

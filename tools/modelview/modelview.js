@@ -34,7 +34,7 @@ options:
   --cols 4             sheet columns (render)
   --size 480x360       frame size (render)
   --cam yaw,pitch,dist orbit camera, also in first person; default fits the model; yaw 0 looks at its front
-  --eye on|off         view from the eye with cg_fov 80 (first person; default on)
+  --eye on|off         view from the eye with cg_fov 80, aimed the weapon's adsZoomFov (first person; default on)
   --bones on           draw the skeleton and tag names
   --normals off        draw without normal and specular maps
   --tex off  --wire on  --grid off  --bg dark|mid|light|black`

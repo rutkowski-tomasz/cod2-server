@@ -12,8 +12,9 @@ const BG = { dark: 0x202020, mid: 0x737373, light: 0xcccccc, black: 0x000000 }
 const ALPHA_TEST = 0.4
 // Grid cells are the power of two nearest the model's radius; the panel shows their size.
 const GRID_CELLS = 16
-// cg_fov's default: the horizontal field of view the game draws the viewmodel with.
-const EYE_FOV = 80
+// cg_fov's default. Aimed, the game draws the viewmodel with the weapon's adsZoomFov instead (CG_GetViewFov).
+const HIP_FOV = 80
+const AIMED_ANIMS = ['aimed', 'adsFire', 'adsFireLast', 'adsRechamber']
 const ORBIT_FOV = 40
 const d2r = Math.PI / 180
 const toThree = ([x, y, z]) => new THREE.Vector3(x, z, -y)
@@ -218,6 +219,8 @@ function fit() {
 }
 
 // ---------- camera ----------
+const eyeFov = () => (AIMED_ANIMS.includes(state.anim) && current.aimFov) || HIP_FOV
+
 function updateCamera() {
   const aspect = canvas.width / canvas.height
   camera.aspect = aspect
@@ -226,7 +229,8 @@ function updateCamera() {
     camera.position.set(0, 0, 0)
     camera.up.set(0, 1, 0)
     camera.lookAt(1, 0, 0)
-    camera.fov = (2 * Math.atan(Math.tan((EYE_FOV * d2r) / 2) / aspect)) / d2r
+    // cg_fov is across a 4:3 screen; a wider one keeps the height and shows more at the sides (CG_CalcFov).
+    camera.fov = (2 * Math.atan(0.75 * Math.tan((eyeFov() * d2r) / 2))) / d2r
     camera.near = 1
     camera.far = 4096
   } else {
@@ -273,7 +277,7 @@ function updateUi() {
   $('stats').textContent = [
     `${current.boneCount} bones · ${current.triangles} triangles · ${current.materialCount} materials`,
     anim ? `${state.anim}: frame ${Math.round(state.time * anim.fps)} / ${anim.frames - 1} · ${Math.round(state.time * 1000)} / ${Math.round(d * 1000)} ms · ${+anim.fps.toFixed(1)} fps` : 'bind pose',
-    state.eye ? `eye view, fov ${EYE_FOV}` : `cam ${Math.round(cam.yaw)},${Math.round(cam.pitch)},${Math.round(cam.dist)} · grid cell ${grid.scale.x} units`,
+    state.eye ? `eye view, cg_fov ${eyeFov()}` : `cam ${Math.round(cam.yaw)},${Math.round(cam.pitch)},${Math.round(cam.dist)} · grid cell ${grid.scale.x} units`,
   ].join('\n')
   $('labels').innerHTML = state.bones ? tagLabels().map((l) => `<div style="left:${l.x}px;top:${l.y}px">${l.name}</div>`).join('') : ''
 }

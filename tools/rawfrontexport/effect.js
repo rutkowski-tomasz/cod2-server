@@ -1,7 +1,7 @@
 // A CoD2 effect (`.efx`) as a Raw Front effect file (`modding/effects.md`), by IN-114's CoD2 key table: each element's
 // keys as fxview's sim.js reads them (shared/efx-normalize.js), into `content/effects/<name>.effect.jsonc`, its materials' images as
-// PNGs beside it, the xmodels its model particles draw as props and the effects it runs converted too. What Raw Front
-// 0.17's format cannot say is dropped and warned of.
+// PNGs beside it, the xmodels its model particles draw as props and the effects it runs converted too. What Raw Front's
+// format cannot say is dropped and warned of.
 import { createHash } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

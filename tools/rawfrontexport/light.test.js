@@ -1,4 +1,4 @@
-// node --test tools/rawfrontexport/*.test.js: the glow standing for CoD2's light that Raw Front 0.17 has none for.
+// node --test tools/rawfrontexport/*.test.js: the glow standing for CoD2's light that Raw Front has none for.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FULLBRIGHT, mapAmbient, lightmapLight, glowOf, linear, toneMapped, luma, referencesOf } from './light.js'
