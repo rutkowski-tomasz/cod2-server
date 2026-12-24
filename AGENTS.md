@@ -38,9 +38,11 @@ The tools are tested but can still have bugs or missing parts. If one gets in yo
 
 `tools/rawfrontexport/` converts CoD2 assets into Raw Front's (IN-89, NL Infected): `node tools/rawfrontexport/rawfrontexport.js <map|model|character|weapon|effect|sound|image> <name> --out <repo>`, nL's tables exported as CSV with `placements <folder> --out <repo>`, or `all <repo>/convert.jsonc`, writes sources into `<repo>/content/` and the mod's own files into `<repo>/nl-infected/`, for `rawfront-tools import content --out nl-infected`; `weapon` and `all` take `--tools <rawfront-tools>`, the published tools, never a dev checkout's. It reads with mapview's and shared's readers. Test with `node --test tools/rawfrontexport/*.test.js`. See `tools/rawfrontexport/README.md`.
 
+`tools/navmesh/` bakes navmeshes for bots in the server image: `node tools/navmesh/navmesh.js bake <map>` writes `<map>.nav`, `render` a screenshot of it over the map, `view` an interactive page, `info` the parts bots cannot reach or leave, which need manual links in `<map>.links`. The baker is `server/extra/navmesh_bake.cpp`, the pathfinding `server/extra/navmesh.cpp`; after changing the `.nav` format, raise its version there and in `tools/navmesh/nav.js`. It draws with mapview through an add-on; mapview never imports navmesh. See `tools/navmesh/README.md`.
+
 `tools/shared/` holds what the tools share: the asset search over iwds and folders, the `.d3dbsp` reader, the `.efx` reader and its normalizer (`efx-parse.js`, `efx-normalize.js`, which fxview and rawfrontexport share), brush faces from planes, material, font, xmodel, IWI (with its wavelet formats, GPLv3) and PNG codecs, the module inliner and three.js data URL for their file:// pages, and drawing game text and material images on a page's canvas.
 
-fxview, menuview, modelview, mapview, mapcompile, mapdecompile and modelimport write to `out/<tool>/` (git-ignored) unless `-o` is given; that is scratch.
+fxview, menuview, modelview, mapview, mapcompile, mapdecompile, modelimport and navmesh write to `out/<tool>/` (git-ignored) unless `-o` is given; that is scratch.
 
 Before/after screenshots of a change go on the `pr-assets` branch, which PRs embed images from. Check it out once with `git worktree add ~/cod2-server-pr-assets pr-assets`, then follow its `README.md`.
 

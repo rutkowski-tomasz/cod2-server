@@ -62,8 +62,22 @@
 - `nodeId = graphFindClosestNode(graphId, origin, [contentMask])` - Returns closest node ID; if `contentMask` is provided, only nodes with an unobstructed trace to `origin` using that mask are considered; returns `undefined` if graph missing, has no nodes, or no node passes the mask trace.
 - `edgeInfo = graphFindClosestEdge(graphId, origin)` - Returns array with `start`, `end`, `origin` (closest point), `cost`, `type`; returns `undefined` if graph missing, has <2 nodes, or has no edges.
 
+# Navmesh
+
+Where a player can stand and move on a map, found by the server itself, see [tools/navmesh](../tools/navmesh/README.md). Path types are bits: 1 walk (also off a ledge), 2 crouch, 4 prone, 8 ladder, 16 jump, 32 mantle; 64 and up are free for the mod's own links. `skipTypes` is a sum of the types a path may not use. All but `navmeshBake` and `navmeshLoad` return `undefined` if no navmesh is loaded.
+
+- `isSuccess = navmeshBake(name)` - Bakes the map as it is now and writes `<name>.nav` under fs_game in fs_homepath; the server stands still until done, up to about 30 seconds. Starts from the spawns and the ends of the links in `<name>.links`. Does not load it. Returns `true`; returns `undefined` if there is no floor to start from or the file can't be written.
+- `isLoaded = navmeshLoad(name)` - Loads `<name>.nav` and the links in `<name>.links`, if there is one, in place of the navmesh loaded before. It lasts until the level ends. Returns `true`, or `false` if there is no `.nav` file; returns `undefined` if the file is damaged or from another version.
+- `path = navmeshFindPath(from, to, [skipTypes])` - Returns the points to go through, each an array with `origin` and the `type` of the way from it to the next point. A jump or mantle starts with a run-up: a point to walk from, then the one to take off at. Returns `undefined` if there is no path or an end is over 512 units from the navmesh.
+- `cost = navmeshGetPathCost(from, to, [skipTypes])` - Returns the cost of that path, about the units a player would run in the same time; returns `undefined` if there is none.
+- `closest = navmeshFindClosestPoint(origin)` - Returns an array with `origin`, the closest point on the navmesh, and `type`, the stance it takes (1, 2 or 4); returns `undefined` if it is over 512 units away.
+- `linkId = navmeshAddLink(from, to, type, [cost])` - Adds a one-way link until the level ends or it is removed; `cost` comes from the length and type when omitted. Returns its ID; returns `undefined` if `type` is not above 0 or an end is over 512 units from the navmesh.
+- `isSuccess = navmeshRemoveLink(linkId)` - Returns `true` if removed, `false` if there is no such link. Only for links from `navmeshAddLink` and the `.links` file.
+- `links = navmeshGetLinks()` - Returns array of all links, found and added, each an array with `start`, `end`, `type`, `cost`.
+
 # Level
 
+- `origin = entity getCenter()` - Returns the middle of the box around the entity, also for triggers and brush models, whose `origin` is often `(0, 0, 0)`.
 - `players = getPlayersInRange(origin, [maxDistSq], [filterTeam], [traceContentMask])` - Returns array of players whose player origins are within `maxDistSq` of `origin` when provided; if `maxDistSq` is omitted/undefined, no distance limit is applied. Optional `filterTeam` is an int team ID (0=free, 1=axis, 2=allies, 3=spectator, no filter when omitted/undefined), optional `traceContentMask` is an int content mask for line-of-sight trace to player origin.
 - `players = getPlayersInRangeSorted(origin, [maxDistSq], [filterTeam], [traceContentMask])` - Same as `getPlayersInRange`, ordered nearest first.
 - `players = getPlayersByViewOriginInRange(origin, [maxDistSq], [filterTeam], [traceContentMask])` - Returns array of players whose view origins are within `maxDistSq` of `origin` when provided; if `maxDistSq` is omitted/undefined, no distance limit is applied. Optional `filterTeam` is an int team ID (0=free, 1=axis, 2=allies, 3=spectator, no filter when omitted/undefined), optional `traceContentMask` is an int content mask for line-of-sight trace to view origin.
