@@ -18,6 +18,16 @@ void addArrayKey(const char *key);
 void Sha256Bytes(const uint8_t *data, size_t len, uint8_t digest[32]);
 void Sha256Hex(const uint8_t *data, size_t len, char hex[65]);
 
+void gsc_navmesh_bake();
+void gsc_navmesh_load();
+void gsc_navmesh_find_path();
+void gsc_navmesh_get_path_cost();
+void gsc_navmesh_find_closest_point();
+void gsc_navmesh_add_link();
+void gsc_navmesh_remove_link();
+void gsc_navmesh_get_links();
+void gsc_entity_getcenter(scr_entref_t ref);
+
 void gsc_level_getplayersbyvieworigininrange();
 void gsc_level_getplayersinrange();
 void gsc_level_getplayersinrangesorted();

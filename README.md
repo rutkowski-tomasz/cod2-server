@@ -7,6 +7,7 @@ Everything needed to run a Call of Duty 2 server:
 - [`stacks/`](stacks) — Docker Swarm stacks running on the VPS, deployed by the `deploy-<stack>` workflows
 - [`tools/fxview/`](tools/fxview) — plays `.efx` effects outside the game, for people and for agents checking their own effects
 - [`tools/menuview/`](tools/menuview) — draws `.menu` files outside the game, for people and for agents checking their own menus
+- [`tools/navmesh/`](tools/navmesh) — finds where bots can walk, jump and climb on a map, for their pathfinding
 
 See [AGENTS.md](AGENTS.md) for the local build command and how libcod is built.
 
