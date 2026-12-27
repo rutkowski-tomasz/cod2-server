@@ -31,7 +31,7 @@ test('mp40_mp converts into a weapon, its animations, sounds and item file', { s
   const { name, entries, notes } = convertWeapon('mp40_mp', createSearch(), paths, { tools: TOOLS, turn: [0, 0, 0], sounds: new Map() })
   assert.equal(name, 'mp40')
   const written = readdirSync(join(repo, 'content/weapons/mp40')).sort()
-  for (const clip of ['idle', 'fire', 'reload', 'raise', 'lower', 'melee', 'aim_fire']) assert.ok(written.includes(`${clip}.animation.jsonc`), clip)
+  for (const clip of ['idle', 'sprint', 'fire', 'reload', 'raise', 'lower', 'melee', 'aim_fire']) assert.ok(written.includes(`${clip}.animation.jsonc`), clip)
   assert.ok(written.includes('mp40.glb'))
   const item = readFileSync(join(repo, 'nl-infected/weapons/mp40/mp40.item.luau'), 'utf8')
   assert.match(item, /model = "weapons\/mp40"/)
@@ -61,11 +61,11 @@ test('a gun\'s hip_offset moves its muzzle to where CoD2\'s idle holds tag_flash
 test('clips take the names Raw Front plays, one of an xanim its fallback plays left out', () => {
   const anims = Object.fromEntries(['idle', 'fire', 'fireLast', 'reload', 'melee', 'adsFire', 'drop'].map((anim) => [anim, {}]))
   const gun = { clipSize: '30', aimDownSight: '1', fireAnim: 'shoot', lastShotAnim: 'shoot' }
-  assert.deepEqual(clipsOf(gun, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower', 'aim_fire'])
-  assert.deepEqual(clipsOf({ ...gun, lastShotAnim: 'shoot_last' }, anims).map((clip) => clip.name), ['idle', 'fire', 'fire_last', 'reload', 'melee', 'lower', 'aim_fire'])
+  assert.deepEqual(clipsOf(gun, anims).map((clip) => clip.name), ['idle', 'sprint', 'fire', 'reload', 'melee', 'lower', 'aim_fire'])
+  assert.deepEqual(clipsOf({ ...gun, lastShotAnim: 'shoot_last' }, anims).map((clip) => clip.name), ['idle', 'sprint', 'fire', 'fire_last', 'reload', 'melee', 'lower', 'aim_fire'])
   // A melee weapon plays no gun's clip, and one with no sights no aimed clip.
   assert.deepEqual(clipsOf({ clipSize: '0', aimDownSight: '1' }, anims).map((clip) => clip.name), ['idle', 'melee', 'lower'])
-  assert.deepEqual(clipsOf({ ...gun, aimDownSight: '0' }, anims).map((clip) => clip.name), ['idle', 'fire', 'reload', 'melee', 'lower'])
+  assert.deepEqual(clipsOf({ ...gun, aimDownSight: '0' }, anims).map((clip) => clip.name), ['idle', 'sprint', 'fire', 'reload', 'melee', 'lower'])
 })
 
 test('a turret with no model writes nothing, says why and removes what an earlier run wrote of it, its effects and kill icon too', (context) => {

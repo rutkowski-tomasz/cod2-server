@@ -1,6 +1,6 @@
 // A map's sky as one HDR photo, latitude by longitude as Raw Front's import reads it: CoD's sky cube, or mapview's
 // flat sky colour for a map without one, with a small bright sun painted in, so the import finds the sun there.
-import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs'
+import { writeFileSync, mkdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { decodeIwi } from '../shared/iwi.js'
 import { anglesToForward, normalize, parseVec } from '../mapview/math.js'
@@ -41,21 +41,12 @@ export function writeMapSky({ name, worldspawn, sky, search, content, mod }) {
   const isNight = NIGHT_SKIES.test(sky?.material ?? '')
   const skyFile = { time_of_day: isNight ? 'night' : 'day', sun_light: color.map((c) => toThousandth(c * light * SUN_LIGHT_SCALE)) }
   if (isNight) skyFile.brightness = NIGHT_BRIGHTNESS
-  // The sky is built twice: in the mod's skies/, where the import's check of the map's file looks for it, and in the
-  // map's own skies/, where Raw Front's tools look for it when they draw the map, through the map's folder and
-  // stock alone. The game finds the map's copy first.
   const hdr = join(content, 'skies', `${name}.hdr`)
-  const mapCopy = join(content, 'maps', name, 'skies', `${name}.hdr`)
   writeSky(hdr, faces, sunDirection(worldspawn))
-  mkdirSync(dirname(mapCopy), { recursive: true })
-  copyFileSync(hdr, mapCopy)
-  const files = [hdr, mapCopy]
-  for (const built of [join(mod, 'skies'), join(mod, 'maps', name, 'skies')]) {
-    mkdirSync(built, { recursive: true })
-    writeFileSync(join(built, `${name}.jsonc`), `${JSON.stringify(skyFile, null, 2)}\n`)
-    files.push(join(built, `${name}.jsonc`))
-  }
-  return { files, image: `skies/${name}`, warnings }
+  const own = join(mod, 'skies', `${name}.jsonc`)
+  mkdirSync(dirname(own), { recursive: true })
+  writeFileSync(own, `${JSON.stringify(skyFile, null, 2)}\n`)
+  return { files: [hdr, own], image: `skies/${name}`, warnings }
 }
 
 // The unit vector toward `worldspawn`'s sun in Raw Front's axes, mapview's without one.

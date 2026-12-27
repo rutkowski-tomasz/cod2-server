@@ -25,9 +25,11 @@ const KILL_ICON_HEIGHT = 80
 // Each view animation (gunAnims') by the name Raw Front plays it as, the idle first: the weapon rests as the first
 // animation starts. `aimed` ones play with the sights up; `like` names the animation Raw Front plays in its place, so
 // one of the same xanim is left out. CoD2's adsUpAnim and adsDownAnim are left out: Raw Front moves the weapon from where it
-// holds it at the hip (its hip_offset) to the eye and back itself.
+// holds it at the hip (its hip_offset) to the eye and back itself. CoD2 has no sprint, so a gun sprints as it idles: without
+// its own, one named as a gun of stock's, as g3, would play stock's, made for another model, and not load.
 const CLIPS = [
   { anim: 'idle', name: 'idle', key: 'idleAnim' },
+  { anim: 'idle', name: 'sprint', key: 'idleAnim', isGun: true },
   { anim: 'idleEmpty', name: 'idle_empty', key: 'emptyIdleAnim', like: 'idleAnim' },
   { anim: 'fire', name: 'fire', key: 'fireAnim', isGun: true },
   { anim: 'fireLast', name: 'fire_last', key: 'lastShotAnim', like: 'fireAnim', isGun: true },
