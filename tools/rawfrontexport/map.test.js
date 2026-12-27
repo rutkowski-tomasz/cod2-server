@@ -78,11 +78,10 @@ test('mp_box converts into a map source, its drawn props and its own file', { sk
   assert.deepEqual(own.sky, { image: 'skies/mp_box' })
   const sky = { time_of_day: 'day', sun_light: [2.1, 2.1, 2.1] }
   assert.deepEqual(JSON.parse(readFileSync(join(repo, 'nl-infected/skies/mp_box.jsonc'), 'utf8')), sky)
-  assert.deepEqual(JSON.parse(readFileSync(join(repo, 'nl-infected/maps/mp_box/skies/mp_box.jsonc'), 'utf8')), sky)
   // mp_box's script plays ambient_bunker_nl everywhere.
   assert.match(readFileSync(join(repo, 'nl-infected/maps/mp_box/ambient.server.luau'), 'utf8'), /return \{ sound = "sounds\/ambient_bunker_nl" \}/)
   assert.ok(existsSync(join(repo, 'content/sounds/ambient_bunker_nl.wav')))
   const hdr = readFileSync(join(repo, 'content/skies/mp_box.hdr'))
   assert.ok(hdr.subarray(0, 10).toString('latin1') === '#?RADIANCE')
-  assert.ok(hdr.equals(readFileSync(join(repo, 'content/maps/mp_box/skies/mp_box.hdr'))))
+  assert.ok(!existsSync(join(repo, 'content/maps/mp_box/skies')))
 })
