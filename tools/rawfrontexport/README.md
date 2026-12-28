@@ -60,7 +60,7 @@ Each list may be an object of settings by name instead. `all` also writes the re
 | `content/maps/<map>/<map>_load.png` | the loading screen, `loadscreen_<map>`, when the map has one |
 | `content/props/cod2/<xmodel>/<xmodel>.gltf` | each `misc_model`'s xmodel, its first LOD in its bind pose, each mesh `solid: false`, its see-through materials, and those whose state bits cull nothing, drawn from both sides as CoD2 draws a model's |
 | `content/skies/<map>.hdr`, `nl-infected/skies/<map>.jsonc` | the map's sky and its own file |
-| `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["zom"]`, `sky: { image: "skies/<map>" }`, fog |
+| `nl-infected/maps/<map>/<map>.jsonc` | the map's own file: title from `mp/<map>.arena`, `gametypes: ["infected"]`, `sky: { image: "skies/<map>" }`, fog |
 | `nl-infected/maps/<map>/north.shared.luau` | the map's north, `north_yaw`, the yaw in radians a player faces looking north: the worldspawn's `northyaw` + 90°, 0 when missing; a mod requires it as `north.shared`, found in the map's folder |
 | `nl-infected/maps/<map>/ambient.server.luau` | the map's ambient loop, `sound`, the alias of its script's first `ambientPlay("<alias>")` converted as any alias is, into `content/sounds/`; `return {}` for a map whose script plays none, or whose alias's `loadspec` leaves the map out, as CoD2 then plays nothing (mp_cake's stock `ambient_france`, warned of); a mod requires it as `ambient`, found in the map's folder, to play it looping everywhere, as `ambientPlay` does |
 | `content/characters/<body>/<body>.gltf`, `<body>.skeleton.jsonc` | each body of a skin: skinned at its bind pose, every bone a joint, the skeleton naming CoD2's joints, so it plays Raw Front's movement |

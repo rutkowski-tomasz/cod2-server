@@ -74,7 +74,7 @@ test('mp_box converts into a map source, its drawn props and its own file', { sk
 
   const own = JSON.parse(readFileSync(join(repo, 'nl-infected/maps/mp_box/mp_box.jsonc'), 'utf8'))
   assert.equal(own.title, 'Box')
-  assert.deepEqual(own.gametypes, ['zom'])
+  assert.deepEqual(own.gametypes, ['infected'])
   assert.deepEqual(own.sky, { image: 'skies/mp_box' })
   const sky = { time_of_day: 'day', sun_light: [2.1, 2.1, 2.1] }
   assert.deepEqual(JSON.parse(readFileSync(join(repo, 'nl-infected/skies/mp_box.jsonc'), 'utf8')), sky)
