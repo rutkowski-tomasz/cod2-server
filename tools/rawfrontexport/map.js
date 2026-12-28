@@ -248,7 +248,7 @@ function part({ index, keys, origin, brushModel }, map) {
 function ownFile({ name, search, scriptDir, content, skyImage }) {
   const arena = search.read(`mp/${name}.arena`)?.toString('latin1') ?? ''
   const title = (/longname\s+"([^"]*)"/.exec(arena)?.[1] ?? name).replace(/\^\d/g, '').slice(0, 32)
-  const own = { title, gametypes: ['zom'] }
+  const own = { title, gametypes: ['infected'] }
   const files = []
   const loadscreen = search.read(`materials/loadscreen_${name}`)
   const image = loadscreen && parseMaterial(loadscreen)?.image
