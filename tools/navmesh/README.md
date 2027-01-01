@@ -9,7 +9,7 @@ node tools/navmesh/navmesh.js view   mp_harbor --open
 node tools/navmesh/navmesh.js render mp_harbor --top --cut 240
 ```
 
-`bake` runs the map in the server's Docker image, without a network, with the stock iwds from `~/Dev/cod2-binaries` (`COD2_BINARIES` for another folder). It takes 5–30 seconds a map. `view` and `render` take mapview's options, and need its `bun install`, see [mapview](../mapview/README.md).
+`bake` runs the map in the server's Docker image, without a network, with the stock iwds from `~/Dev/cod2-binaries` (`COD2_BINARIES` for another folder). It takes 5–70 seconds a map. `view` and `render` take mapview's options, and need its `bun install`, see [mapview](../mapview/README.md).
 
 ## Setting up a map
 
@@ -47,6 +47,10 @@ if (isDefined(isLoaded) && isLoaded)
 
 A mantle can end in a place too low to stand in, such as a vent. The player can't move there before it crouches, so take a bot up at the height of the next point as arrived, even when it is some 20 units off. The point after that has the stance.
 
+A bot that arrives crouched or prone at a ladder, jump or mantle has to stand up first, and may have room for it only right at that point. Keep it there until it stands.
+
+The steepest stairs are a mantle as well. They take a jump for every few steps, so release the jump key each time the bot lands.
+
 [FUNCTIONS.md](../../server/FUNCTIONS.md#navmesh) lists the functions. The files are read from fs_game like any other, loose or in an iwd.
 
 ## What the bake sees
@@ -54,4 +58,6 @@ A mantle can end in a place too low to stand in, such as a vent. The player can'
 - The map as it stands after half a second: doors, lifts and other brush models where they start. A script link opens a way that appears later, but nothing closes one that a moving part blocks: bots run into it. Keep a map whose main ways close on hand-placed waypoints.
 - Only the objects of the gametypes in `--objects` (`script_gameobjectname`, `tdm` unless given). List those the mod keeps: with the wrong ones bots run into crates the bake did not see, or around crates that are not there.
 - A map from `nl-cod2-library` without its own script, which needs its mod. If the script changes the map at start, call `navmeshBake` from the mod instead, once the map is ready.
+- Drops that don't hurt, by the `bg_fallDamageMinHeight` of the server it bakes on. Long slides count too, as the game may hurt at their end.
+- Floor at least a few units wide under the middle of the player. A ledge one can only pass pressed against its wall is left out.
 - Links that work from a run and from a few units aside, so bots rarely miss them. A trick jump that needs exact aim is left out; add it by hand if bots should try it.

@@ -298,7 +298,7 @@ vector<NavMesh::Shortcut> NavMesh::findShortcuts(const NavVec &goal, int skipTyp
 	{
 		for ( auto &link : added ? addedLinks : links )
 		{
-			if ( !link.type || link.type & skipTypes || link.cost >= (link.to - link.from).length() * 0.999f )
+			if ( !link.type || link.types() & skipTypes || link.cost >= (link.to - link.from).length() * 0.999f )
 				continue;
 
 			Shortcut shortcut = { &link, link.cost + (goal - link.to).length() };
@@ -408,7 +408,7 @@ bool NavMesh::findPath(const NavVec &from, const NavVec &to, int skipTypes, vect
 			else
 			{
 				way.link = i < portalCount + linkCount ? &links[linksOf[current][i - portalCount]] : &addedLinks[addedLinksOf[current][i - portalCount - linkCount]];
-				if ( way.link->type & skipTypes )
+				if ( way.link->types() & skipTypes )
 					continue;
 
 				way.polygon = way.link->polygons[1];
@@ -485,10 +485,10 @@ void NavMesh::buildPoints(int goalPolygon, const NavVec &goal, vector<NavPoint> 
 			walkSection(section, sectionStart, at, way.link->from, points);
 			if ( (way.link->takeoff - way.link->from).length() > 1 )
 			{
-				NavPoint runUp = { way.link->from, NAV_WALK };
+				NavPoint runUp = { way.link->from, way.link->isLeap() ? NAV_LADDER : NAV_WALK };
 				points->push_back(runUp);
 			}
-			NavPoint takeoff = { way.link->takeoff, way.link->type };
+			NavPoint takeoff = { way.link->takeoff, way.link->types() };
 			points->push_back(takeoff);
 			at = way.link->to;
 			section.clear();

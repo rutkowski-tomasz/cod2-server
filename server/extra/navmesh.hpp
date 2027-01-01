@@ -50,14 +50,18 @@ struct NavPortal
 	float low, high; // Range on the other axis
 };
 
-// A one-way crossing between polygons. A player runs from `from` to `takeoff`, which differ only when the
-// jump needs a run-up, and starts the move there.
+// A one-way crossing between polygons. A player gets from `from` to `takeoff` and starts the move there. They
+// differ only when the jump needs a run-up, or starts partway up a ladder.
 struct NavLink
 {
 	NavVec from, takeoff, to;
 	int32_t type;
 	float cost; // In units of running
 	int32_t polygons[2];
+
+	// Up a ladder to the takeoff and off it there, so a path has the bit of a ladder next to that of the jump
+	bool isLeap() const { return takeoff.z > from.z + 36; }
+	int types() const { return isLeap() ? type | NAV_LADDER : type; }
 };
 
 struct NavPoint

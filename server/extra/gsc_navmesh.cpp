@@ -225,7 +225,7 @@ void gsc_navmesh_get_links()
 			Scr_MakeArray();
 			PushVectorKey(link.takeoff, custom_scr_const.start);
 			PushVectorKey(link.to, custom_scr_const.end);
-			Scr_AddInt(link.type);
+			Scr_AddInt(link.types());
 			Scr_AddArrayStringIndexed(custom_scr_const.type);
 			Scr_AddFloat(link.cost);
 			Scr_AddArrayStringIndexed(custom_scr_const.cost);

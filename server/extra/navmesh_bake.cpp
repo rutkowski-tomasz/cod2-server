@@ -28,12 +28,19 @@ using namespace std;
 
 #define RUN_SPEED 190
 #define FRAME_MS 50
-#define MAX_FRAMES 100
+#define GRAVITY 800
+#define MAX_FRAMES 300 // Long ladders and slides
 #define RUN_UP_CELLS 8
+#define LADDER_RADIUS 9.0f // The game looks for a ladder with a hull that much narrower, so posts beside one don't hide it
 #define STAY_FRAMES 8
+#define JUMP_REST_FRAMES 12 // The game takes half a second between jumps
 #define ARRIVE_DISTANCE 10.0f
-#define OPENING_REACH 80.0f // Up to where a jump or mantle can lead into an opening
+#define OPENING_REACH 102.0f // Up to where a jump or mantle can lead into an opening
 #define OPENING_SPACING 12.0f
+#define SAME_PLACE 1.5f // How close off the grid two cells would be one
+#define MANTLE_GAP 170.0f // The widest gap with something to mantle onto behind it
+#define RUNG_SPACING 24.0f // Between the heights a leap off a ladder is tried from
+#define MAX_LEAP_FRAMES 40
 
 #define HEADINGS 8
 #define BORDER_SPACING 3 // Cells between the borders tried
@@ -53,6 +60,7 @@ static const int stepY[4] = { 0, 1, 0, -1 };
 struct Cell
 {
 	int x, y;
+	float offX, offY; // From its point of the grid, see squeeze
 	float z;
 	int type;    // NAV_WALK, NAV_CROUCH or NAV_PRONE
 	int next[4]; // Neighbour a step in each direction reaches, or -1
@@ -80,7 +88,7 @@ public:
 		ps.pm_flags = PMF_PLAYER | (stance == NAV_PRONE ? PMF_PRONE : stance == NAV_CROUCH ? PMF_CROUCH : 0);
 		ps.clientNum = clientNum;
 		ps.commandTime = 1000;
-		ps.gravity = 800;
+		ps.gravity = GRAVITY;
 		ps.speed = RUN_SPEED;
 		ps.stats[0] = 100;
 		ps.groundEntityNum = ENTITYNUM_WORLD;
@@ -110,17 +118,36 @@ public:
 
 	void move(float pitch, float yaw, int forward, int buttons)
 	{
+		// Lying down the view turns only so far from the body, which starts out along the way it crawls
+		if ( !hasMoved )
+			ps.proneDirection = yaw;
+		hasMoved = true;
+
 		memset(&pm.cmd, 0, sizeof(pm.cmd));
 		pm.cmd.serverTime = ps.commandTime + FRAME_MS;
 		pm.cmd.forwardmove = forward;
 		pm.cmd.buttons = buttons | (stance == NAV_PRONE ? KEY_MASK_PRONE : stance == NAV_CROUCH ? KEY_MASK_CROUCH : 0);
-		pm.cmd.angles[0] = (int)(pitch * 65536 / 360) & 65535;
-		pm.cmd.angles[1] = (int)(yaw * 65536 / 360) & 65535;
+		// The game turns the view back on ladders by these
+		pm.cmd.angles[0] = ((int)(pitch * 65536 / 360) - ps.delta_angles[0]) & 65535;
+		pm.cmd.angles[1] = ((int)(yaw * 65536 / 360) - ps.delta_angles[1]) & 65535;
 		Pmove(&pm);
 		pm.oldcmd = pm.cmd;
 	}
 
+	struct State
+	{
+		playerState_t ps;
+		pmove_t pm;
+	};
+	State state() const { return { ps, pm }; }
+	void setState(const State &state)
+	{
+		ps = state.ps;
+		pm = state.pm;
+	}
+
 	NavVec origin() const { return NavVec(ps.origin); }
+	NavVec velocity() const { return NavVec(ps.velocity); }
 	bool isOnLadder() const { return ps.pm_flags & PMF_LADDER; }
 	bool isMantling() const { return ps.pm_flags & PMF_MANTLE; }
 	bool isOnGround() const { return ps.groundEntityNum != ENTITYNUM_NONE; }
@@ -129,6 +156,7 @@ private:
 	playerState_t &ps;
 	pmove_t pm;
 	int stance;
+	bool hasMoved = false;
 };
 
 struct Run
@@ -156,6 +184,8 @@ private:
 		int from, to;
 		NavLink link;
 		bool isTricky;
+		bool canRunUp = false; // From `runUp`, should it fail without
+		NavVec runUp;
 		Candidate() : isTricky(false) {}
 		bool operator<(const Candidate &o) const { return link.cost > o.link.cost; } // The cheapest is the greatest
 	};
@@ -176,27 +206,37 @@ private:
 	int runs;
 
 	static uint64_t columnKey(int x, int y) { return (uint64_t)(uint32_t)x << 32 | (uint32_t)y; }
-	NavVec at(int cell) const { return NavVec(cells[cell].x * CELL_SIZE, cells[cell].y * CELL_SIZE, cells[cell].z); }
+	NavVec at(int cell) const { return NavVec(cells[cell].x * CELL_SIZE + cells[cell].offX, cells[cell].y * CELL_SIZE + cells[cell].offY, cells[cell].z); }
 
-	NavVec traceHull(trace_t *trace, const NavVec &from, const NavVec &to, float radius, float height) const;
+	NavVec traceHull(trace_t *trace, const NavVec &from, const NavVec &to, float radius, float height, int mask = PLAYER_MASK) const;
 	void findDeadly();
 	bool isDeadly(const NavVec &origin) const;
 	void addSpawnSeeds(vector<NavVec> *seeds) const;
 
 	int findCell(int x, int y, float z, float reach) const;
-	int addCell(int x, int y, float z, bool isSteady);
+	int addCell(int x, int y, const NavVec &origin, bool isSteady);
 	bool hasFloorBelow(const NavVec &origin, trace_t *floor = NULL) const;
 	bool findFloor(NavVec from, float down, int type, float *z, bool *isSteady, bool *isDrop) const;
 	int seed(const NavVec &origin, float down);
+	int cellOf(const NavVec &end);
 	int addPerch(const NavVec &origin);
 	void spread();
 	void spreadTo(int index, int direction);
 	bool moveOver(const NavVec &origin, NavVec ahead, int type, float stepHeight, NavVec *over) const;
+	bool squeeze(int index, int direction, int type, float stepHeight, NavVec *over) const;
+	bool hugWall(int index, int direction, int type, float stepHeight, NavVec *over) const;
+	bool center(NavVec *origin, const NavVec &axis, int type) const;
 	void checkSlopes(size_t firstCell);
 	void checkCrossing(int from, int direction);
 
+	bool isOpen(int cell, int direction) const;
 	void exploreBorders(size_t firstCell);
+	bool facesLadder(int cell, int heading) const;
 	void explore(int cell, int heading);
+	void exploreLadder(int cell, float yaw);
+	bool leap(const SimulatedPlayer::State &rung, float ladderYaw, float yaw, Run *result) const;
+	void addLeap(int from, const NavVec &takeoff, const Run &found);
+	bool isSteepStairs(const NavVec &origin, const NavVec &forward) const;
 	void addCandidate(int from, const Run &run, bool isJump, bool canRunUp, const NavVec &runUp);
 	void addLadderDown(int top, int bottom);
 	bool isNear(int from, int to, float cost);
@@ -220,11 +260,11 @@ private:
 
 // Returns where the hull stops. Tracing for no entity at all would skip the ones without an owner, so it does for
 // the simulated player.
-NavVec NavBaker::traceHull(trace_t *trace, const NavVec &from, const NavVec &to, float radius, float height) const
+NavVec NavBaker::traceHull(trace_t *trace, const NavVec &from, const NavVec &to, float radius, float height, int mask) const
 {
 	vec3_t start = { from.x, from.y, from.z }, end = { to.x, to.y, to.z };
 	vec3_t mins = { -radius, -radius, 0 }, maxs = { radius, radius, height };
-	G_TraceCapsule(trace, start, mins, maxs, end, clientNum, PLAYER_MASK);
+	G_TraceCapsule(trace, start, mins, maxs, end, clientNum, mask);
 	return from + (to - from) * trace->fraction;
 }
 
@@ -299,11 +339,19 @@ int NavBaker::findCell(int x, int y, float z, float reach) const
 	return best;
 }
 
-int NavBaker::addCell(int x, int y, float z, bool isSteady)
+int NavBaker::addCell(int x, int y, const NavVec &origin, bool isSteady)
 {
-	int found = findCell(x, y, z, FLOOR_GAP);
+	int found = findCell(x, y, origin.z, FLOOR_GAP);
 	if ( found >= 0 )
 		return found;
+
+	// The cell beside may lie off the grid right there
+	for ( int i = 0; i < 9; i++ )
+	{
+		int beside = findCell(x + i % 3 - 1, y + i / 3 - 1, origin.z, STEP_HEIGHT);
+		if ( beside >= 0 && (at(beside) - origin).flatLength() < SAME_PLACE )
+			return beside;
+	}
 
 	if ( cells.size() >= MAX_CELLS )
 		return -1;
@@ -311,7 +359,9 @@ int NavBaker::addCell(int x, int y, float z, bool isSteady)
 	Cell cell;
 	cell.x = x;
 	cell.y = y;
-	cell.z = z;
+	cell.offX = origin.x - x * CELL_SIZE;
+	cell.offY = origin.y - y * CELL_SIZE;
+	cell.z = origin.z;
 	cell.type = 0;
 	cell.isSteady = isSteady;
 	cell.crossings = 0;
@@ -323,7 +373,6 @@ int NavBaker::addCell(int x, int y, float z, bool isSteady)
 		cell.isDrop[i] = false;
 	}
 
-	NavVec origin(x * CELL_SIZE, y * CELL_SIZE, z);
 	for ( int type = NAV_WALK; type <= NAV_PRONE && !cell.type; type <<= 1 )
 	{
 		trace_t trace;
@@ -398,7 +447,8 @@ int NavBaker::seed(const NavVec &origin, float down)
 			if ( trace.startsolid || trace.fraction < 1 || !findFloor(over, down, NAV_PRONE, &z, &isSteady, &isDrop) )
 				continue;
 
-			int cell = addCell(x, y, z, isSteady);
+			over.z = z;
+			int cell = addCell(x, y, over, isSteady);
 			float distance = (over - origin).flatLength();
 			if ( cell < 0 || distance >= bestDistance )
 				continue;
@@ -407,6 +457,11 @@ int NavBaker::seed(const NavVec &origin, float down)
 			bestDistance = distance;
 		}
 	}
+
+	NavVec spot = origin + NavVec(0, 0, 1);
+	bool isSteady, isDrop;
+	if ( best < 0 && findFloor(spot, down, NAV_PRONE, &spot.z, &isSteady, &isDrop) )
+		best = addCell(centerX, centerY, spot, isSteady);
 	return best;
 }
 
@@ -414,8 +469,9 @@ int NavBaker::seed(const NavVec &origin, float down)
 int NavBaker::addPerch(const NavVec &origin)
 {
 	int centerX = lroundf(origin.x / CELL_SIZE), centerY = lroundf(origin.y / CELL_SIZE);
-	int bestX = 0, bestY = 0;
-	float bestZ = 0, bestDistance = FLT_MAX;
+	int bestX = centerX, bestY = centerY;
+	NavVec best = origin;
+	float bestDistance = FLT_MAX;
 	for ( int y = centerY - 1; y <= centerY + 1; y++ )
 	{
 		for ( int x = centerX - 1; x <= centerX + 1; x++ )
@@ -433,11 +489,11 @@ int NavBaker::addPerch(const NavVec &origin)
 
 			bestX = x;
 			bestY = y;
-			bestZ = floor.z;
+			best = floor;
 			bestDistance = distance;
 		}
 	}
-	return bestDistance < FLT_MAX ? addCell(bestX, bestY, bestZ, true) : -1;
+	return addCell(bestX, bestY, best, true);
 }
 
 void NavBaker::spread()
@@ -464,25 +520,33 @@ void NavBaker::spreadTo(int index, int direction)
 	{
 		float stepHeight = type == NAV_PRONE ? PRONE_STEP_HEIGHT : STEP_HEIGHT;
 		NavVec over;
-		if ( !moveOver(origin, ahead, type, stepHeight, &over) )
+		if ( !moveOver(origin, ahead, type, stepHeight, &over) && !squeeze(index, direction, type, stepHeight, &over) )
 			continue;
 
 		float z;
-		bool isSteady, isDrop = false;
-		if ( !findFloor(over, over.z - origin.z + stepHeight, type, &z, &isSteady, &isDrop) )
+		bool isSteady, isDrop = false, isHugDrop;
+		if ( !findFloor(over, over.z - origin.z + stepHeight, type, &z, &isSteady, &isDrop)
+			&& !(isDrop && hugWall(index, direction, type, stepHeight, &over) && findFloor(over, over.z - origin.z + stepHeight, type, &z, &isSteady, &isHugDrop)) )
 		{
 			cells[index].isDrop[direction] = isDrop;
 			return;
 		}
 
-		int next = addCell(x, y, z, isSteady);
-		if ( next < 0 )
+		over.z = z;
+		int next = addCell(x, y, over, isSteady);
+		if ( next < 0 || next == index )
 			return;
 
 		// Something between the two can hang lower than over this one
 		if ( type > cells[index].type )
 			cells[next].type = max(cells[next].type, type);
 		cells[index].next[direction] = next;
+
+		// From there the grid alone doesn't lead back to a cell that lies off it
+		int &back = cells[next].next[(direction + 2) % 4];
+		NavVec landed = at(next), returned;
+		if ( back < 0 && fabsf(landed.z - origin.z) <= stepHeight && moveOver(landed, origin, type, stepHeight, &returned) )
+			back = index;
 		return;
 	}
 }
@@ -500,10 +564,90 @@ bool NavBaker::moveOver(const NavVec &origin, NavVec ahead, int type, float step
 	if ( trace.fraction == 1 )
 		return true;
 
-	NavVec up = traceHull(&trace, origin, origin + NavVec(0, 0, stepHeight), PLAYER_RADIUS, height);
-	ahead.z = up.z;
-	*over = traceHull(&trace, up, ahead, PLAYER_RADIUS, height);
-	return trace.fraction == 1;
+	// Under a low ceiling there is only room for a lower step
+	for ( float lift = stepHeight; lift > 1; lift /= 2 )
+	{
+		NavVec up = traceHull(&trace, origin, origin + NavVec(0, 0, lift), PLAYER_RADIUS, height);
+		ahead.z = up.z;
+		*over = traceHull(&trace, up, ahead, PLAYER_RADIUS, height);
+		if ( trace.fraction == 1 )
+			return true;
+	}
+	return false;
+}
+
+// A place barely wider than a player, such as a door of 32 units, often holds no point of the grid. So a cell may lie
+// off it: short of the wall ahead, or to a side.
+bool NavBaker::squeeze(int index, int direction, int type, float stepHeight, NavVec *over) const
+{
+	const Cell &cell = cells[index];
+	const NavVec origin = at(index), along(stepX[direction], stepY[direction], 0), across(-along.y, along.x, 0);
+	const NavVec ahead((cell.x + stepX[direction]) * CELL_SIZE, (cell.y + stepY[direction]) * CELL_SIZE, origin.z);
+
+	trace_t trace;
+	*over = traceHull(&trace, origin, ahead, PLAYER_RADIUS, TypeHeight(type));
+	if ( trace.startsolid )
+		return false;
+	if ( center(over, along, type) && (*over - origin).flatLength() > 1 && (*over - ahead).flatLength() < CELL_SIZE )
+		return true;
+
+	float own = cell.offX * across.x + cell.offY * across.y;
+	const float sides[] = { own, 2, -2, 1, -1, 3, -3 };
+	for ( float side : sides )
+	{
+		if ( fabsf(side) < 0.1f )
+			continue;
+
+		NavVec start = traceHull(&trace, origin, origin + across * (side - own), PLAYER_RADIUS, TypeHeight(type));
+		if ( trace.fraction < 1 || !moveOver(start, ahead + across * side, type, stepHeight, over) )
+			continue;
+		if ( center(over, across, type) && (*over - ahead).flatLength() < CELL_SIZE )
+			return true;
+
+		if ( side != own )
+			continue;
+
+		// Out in the open again, or on along a wall
+		NavVec back(ahead.x, ahead.y, over->z), moved = *over;
+		traceHull(&trace, moved, back, PLAYER_RADIUS, TypeHeight(type));
+		if ( trace.fraction == 1 )
+			*over = back;
+		return true;
+	}
+	return false;
+}
+
+// Along a wall the floor may be no wider than the grid, so it goes on right at the wall
+bool NavBaker::hugWall(int index, int direction, int type, float stepHeight, NavVec *over) const
+{
+	const Cell &cell = cells[index];
+	const NavVec origin = at(index), across(-stepY[direction], stepX[direction], 0);
+	const NavVec ahead((cell.x + stepX[direction]) * CELL_SIZE, (cell.y + stepY[direction]) * CELL_SIZE, origin.z);
+	for ( int side = -1; side <= 1; side += 2 )
+	{
+		trace_t trace;
+		NavVec start = traceHull(&trace, origin, origin + across * (side * CELL_SIZE), PLAYER_RADIUS, TypeHeight(type));
+		float moved = (start - origin).flatLength(), own = cell.offX * across.x + cell.offY * across.y;
+		float flush = own + moved * side;
+		if ( trace.startsolid || trace.fraction == 1 || fabsf(flush) < 0.5f || fabsf(flush) >= CELL_SIZE )
+			continue;
+		if ( moveOver(start, ahead + across * flush, type, stepHeight, over) )
+			return true;
+	}
+	return false;
+}
+
+// Moves to the middle of the leeway there, unless the grid has a point in it anyway
+bool NavBaker::center(NavVec *origin, const NavVec &axis, int type) const
+{
+	trace_t trace;
+	float ahead = (traceHull(&trace, *origin, *origin + axis * CELL_SIZE, PLAYER_RADIUS, TypeHeight(type)) - *origin).flatLength();
+	float behind = (traceHull(&trace, *origin, *origin - axis * CELL_SIZE, PLAYER_RADIUS, TypeHeight(type)) - *origin).flatLength();
+	if ( ahead + behind >= CELL_SIZE )
+		return false;
+
+	*origin = *origin + axis * ((ahead - behind) / 2);
+	return true;
 }
 
 // Keeps the steps over places too steep to stand on, such as the edges of stairs, only where a player gets across
@@ -591,8 +735,10 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 
 	player.setVelocity(heading * (RUN_SPEED / NavMesh::costScale(stance)));
 
-	bool hasTakenOff = !takeoff, hasLeftGround = false, isLadderDown = type == NAV_LADDER && target && target->z < from.z;
-	float peak = from.z, ladderYaw = 0;
+	const float leapYaw = yaw;
+	bool isLeap = takeoff && takeoff->z > from.z + STEP_HEIGHT * 2; // Off a ladder
+	bool wasJumping = false, hasTakenOff = !takeoff, hasLeftGround = false, hasMantled = false, isLadderDown = type == NAV_LADDER && target && target->z < from.z;
+	float ladderYaw = 0;
 	int stuckFrames = 0, arrivedFrame = -1;
 	result->type = stance;
 	result->end = from;
@@ -602,16 +748,22 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 	{
 		NavVec before = player.origin();
 		bool wasMantling = player.isMantling();
-		if ( !hasTakenOff && (*takeoff - before).flatLength() < ARRIVE_DISTANCE )
-			hasTakenOff = true;
+		float sinking = player.velocity().z;
+		if ( !hasTakenOff )
+			hasTakenOff = isLeap ? player.isOnLadder() && before.z >= takeoff->z : (*takeoff - before).flatLength() < ARRIVE_DISTANCE;
 
 		const NavVec *goal = hasTakenOff ? target : takeoff;
 		if ( goal && (*goal - before).flatLength() > 1 )
 			yaw = YawOf(*goal - before);
+		else if ( !goal && takeoff )
+			yaw = leapYaw;
 		if ( !player.isOnLadder() )
 			ladderYaw = isLadderDown ? yaw + 180 : yaw;
 
-		bool isJumping = hasTakenOff && arrivedFrame < 0 && (type == NAV_MANTLE || (type == NAV_JUMP && !hasLeftGround));
+		bool isJumping = hasTakenOff && arrivedFrame < 0 && ((type == NAV_MANTLE && !hasMantled) || (type == NAV_JUMP && (isLeap ? player.isOnLadder() : !hasLeftGround)));
+		// The game takes another jump only after the key was up
+		isJumping = isJumping && !(wasJumping && player.isOnGround());
+		wasJumping = isJumping;
 		player.move(player.isOnLadder() ? -70 : 0, ladderYaw, isLadderDown ? KEY_MASK_BACK : KEY_MASK_FORWARD, isJumping ? KEY_MASK_JUMP : 0);
 
 		NavVec origin = player.origin();
@@ -621,6 +773,7 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 		if ( stance != NAV_WALK && (player.isMantling() || player.isOnLadder()) )
 			return false;
 
+		hasMantled |= player.isMantling();
 		if ( player.isMantling() )
 			result->type = NAV_MANTLE;
 		else if ( player.isOnLadder() && result->type == NAV_WALK )
@@ -629,7 +782,9 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 		if ( player.isMantling() || player.isOnLadder() )
 		{
 			hasLeftGround = true;
-			peak = origin.z;
+			stuckFrames = (origin - before).length() < 0.5f ? stuckFrames + 1 : 0;
+			if ( stuckFrames > 10 )
+				return false;
 			continue;
 		}
 
@@ -644,12 +799,17 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 		if ( !player.isOnGround() )
 		{
 			hasLeftGround = true;
-			peak = max(peak, origin.z);
-			if ( peak - origin.z > fallLimit )
-				return false;
 			continue;
 		}
-		peak = origin.z;
+
+		// The game hurts by the speed of the landing, which is low at the end of a slide however far down it goes
+		if ( sinking < 0 && sinking * sinking / (2 * GRAVITY) > fallLimit )
+		{
+			trace_t floor;
+			traceHull(&floor, origin, origin - NavVec(0, 0, 2), PLAYER_RADIUS, 30);
+			if ( !(floor.surfaceFlags & SURF_NODAMAGE) )
+				return false;
+		}
 
 		if ( arrivedFrame >= 0 )
 		{
@@ -674,15 +834,24 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 		if ( hasTakenOff && !target && (hasLeftGround || (origin - from).flatLength() > 40) && hasFloorBelow(origin) )
 			return true;
 
-		// Landed short of the target
-		if ( target && hasLeftGround && origin.z < target->z - STEP_HEIGHT * 2 && !isLadderDown )
+		// Landed short of the target. Holding jump gets up steep stairs bit by bit.
+		float tooLow = type == NAV_MANTLE && target ? min(target->z, from.z) - STEP_HEIGHT : target ? target->z - STEP_HEIGHT * 2 : 0;
+		if ( target && hasLeftGround && origin.z < tooLow && !isLadderDown )
 			return false;
 
 		stuckFrames = (origin - before).length() < 1 ? stuckFrames + 1 : 0;
-		if ( stuckFrames > 4 && frame > 6 )
+		if ( stuckFrames > (type == NAV_MANTLE ? JUMP_REST_FRAMES : 4) && frame > 6 )
 			return false;
 	}
 	return false;
+}
+
+// Who runs up takes off a little before the point aimed at, so that lies past the edge
+static NavVec Takeoff(const NavVec &runUp, const NavVec &edge)
+{
+	NavVec way = edge - runUp;
+	float length = way.flatLength();
+	return length > 0 ? edge + NavVec(way.x, way.y, 0) * (ARRIVE_DISTANCE / length) : edge;
 }
 
 // Bots arrive a little off and at any speed, so a move that needs its exact start is no use. A strict check also takes
@@ -703,6 +872,11 @@ bool NavBaker::isReliable(const NavLink &link, bool isStrict)
 		trace_t trace;
 		NavVec start = traceHull(&trace, link.from, link.from + aside * START_SPREAD, PLAYER_RADIUS, TypeHeight(link.type));
 		if ( trace.startsolid )
+			continue;
+
+		// On a rim one side is off it, where no bot stands
+		traceHull(&trace, start, start - NavVec(0, 0, STEP_HEIGHT), PLAYER_RADIUS, TypeHeight(link.type));
+		if ( trace.fraction == 1 )
 			continue;
 
 		if ( !run(start, 0, takeoff, &link.to, link.type, &result, isStrict) )
@@ -748,11 +922,26 @@ bool NavBaker::isNear(int from, int to, float cost)
 	return false;
 }
 
+int NavBaker::cellOf(const NavVec &end)
+{
+	// Off the grid the closest one may be in the next column
+	int x = lroundf(end.x / CELL_SIZE), y = lroundf(end.y / CELL_SIZE), best = -1;
+	float bestDistance = CELL_SIZE;
+	for ( int i = 0; i < 9; i++ )
+	{
+		int cell = findCell(x + i % 3 - 1, y + i / 3 - 1, end.z, STEP_HEIGHT);
+		float distance = cell < 0 ? FLT_MAX : (at(cell) - end).flatLength();
+		if ( distance >= bestDistance )
+			continue;
+		bestDistance = distance;
+		best = cell;
+	}
+	return best < 0 ? seed(end, STEP_HEIGHT * 2) : best;
+}
+
 void NavBaker::addCandidate(int from, const Run &found, bool isJump, bool canRunUp, const NavVec &runUp)
 {
-	int to = findCell(lroundf(found.end.x / CELL_SIZE), lroundf(found.end.y / CELL_SIZE), found.end.z, STEP_HEIGHT);
-	if ( to < 0 )
-		to = seed(found.end, STEP_HEIGHT * 2);
+	int to = cellOf(found.end);
 	if ( to < 0 || to == from )
 		return;
 
@@ -766,10 +955,11 @@ void NavBaker::addCandidate(int from, const Run &found, bool isJump, bool canRun
 	Run aimed;
 	if ( !run(start, 0, NULL, &target, type, &aimed) )
 	{
-		if ( type != NAV_JUMP || !canRunUp )
+		if ( (type != NAV_JUMP && type != NAV_MANTLE) || !canRunUp )
 			return;
 
 		start = runUp;
+		takeoff = Takeoff(runUp, takeoff);
 		if ( !run(start, 0, &takeoff, &target, type, &aimed) )
 			return;
 	}
@@ -784,6 +974,8 @@ void NavBaker::addCandidate(int from, const Run &found, bool isJump, bool canRun
 	candidate.link.to = target;
 	candidate.link.type = type;
 	candidate.link.cost = max(aimed.time * RUN_SPEED, (target - start).length());
+	candidate.canRunUp = canRunUp && (type == NAV_JUMP || type == NAV_MANTLE) && (start - takeoff).length() < 1;
+	candidate.runUp = runUp;
 	if ( type == NAV_JUMP || type == NAV_MANTLE )
 		candidate.link.cost += JUMP_COST;
 	candidates.push_back(candidate);
@@ -809,6 +1001,14 @@ void NavBaker::addLadderDown(int top, int bottom)
 	candidates.push_back(candidate);
 }
 
+// Whether a player in the cell's stance can go on there. A standing one is stopped by what it could crawl under, which
+// may be a ladder or a ledge.
+bool NavBaker::isOpen(int cell, int direction) const
+{
+	int next = cells[cell].next[direction];
+	return next >= 0 && cells[next].type <= cells[cell].type;
+}
+
 void NavBaker::exploreBorders(size_t firstCell)
 {
 	for ( size_t i = firstCell; i < cells.size(); i++ )
@@ -820,15 +1020,30 @@ void NavBaker::exploreBorders(size_t firstCell)
 		{
 			// Diagonals count when both sides end here
 			int a = heading / 2, b = (heading + 1) / 2 % 4;
-			if ( cells[i].next[a] >= 0 || cells[i].next[b] >= 0 )
+			if ( isOpen(i, a) || isOpen(i, b) )
 				continue;
 
 			uint64_t place = columnKey(floorf((float)cells[i].x / BORDER_SPACING), floorf((float)cells[i].y / BORDER_SPACING));
-			uint64_t key = (place * 1000003 ^ (int)floorf(cells[i].z / 32)) * HEADINGS + heading;
+			uint64_t key = ((place * 1000003 ^ (int)floorf(cells[i].z / 32)) * HEADINGS + heading) * 2 + facesLadder(i, heading);
 			if ( triedBorders.insert(key).second )
 				explore(i, heading);
 		}
 	}
+}
+
+bool NavBaker::facesLadder(int cell, int heading) const
+{
+	trace_t trace;
+	float radians = heading * 45 * (M_PI / 180), stepHeight = cells[cell].type == NAV_PRONE ? PRONE_STEP_HEIGHT : STEP_HEIGHT;
+	float height = TypeHeight(cells[cell].type) - stepHeight;
+	NavVec knee = at(cell) + NavVec(0, 0, stepHeight), forward(cosf(radians), sinf(radians), 0);
+	traceHull(&trace, knee, knee + forward * 16, PLAYER_RADIUS, height);
+	if ( !trace.startsolid && trace.fraction * 16 >= 8 )
+		return false;
+
+	trace_t middle;
+	traceHull(&middle, knee, knee + forward * (16 + PLAYER_RADIUS - LADDER_RADIUS), LADDER_RADIUS, height);
+	return (trace.surfaceFlags | middle.surfaceFlags) & SURF_LADDER;
 }
 
 void NavBaker::explore(int cell, int heading)
@@ -843,7 +1058,7 @@ void NavBaker::explore(int cell, int heading)
 	NavVec knee = origin + NavVec(0, 0, stepHeight);
 	traceHull(&trace, knee, knee + forward * 16, PLAYER_RADIUS, TypeHeight(stance) - stepHeight);
 	bool isBlocked = trace.startsolid || trace.fraction * 16 < 8;
-	bool isLadder = isBlocked && trace.surfaceFlags & SURF_LADDER;
+	bool isLadder = facesLadder(cell, heading);
 
 	// From low places only down off a ledge, as anything else takes standing up
 	Run found;
@@ -868,17 +1083,48 @@ void NavBaker::explore(int cell, int heading)
 				break;
 			runUp = next;
 		}
-		NavVec start = at(runUp);
-		bool canRunUp = (origin - start).flatLength() > CELL_SIZE * 3;
-		if ( run(canRunUp ? start : origin, yaw, canRunUp ? &origin : NULL, NULL, NAV_JUMP, &found) )
+		NavVec start = at(runUp), edge = Takeoff(start, origin);
+		bool canRunUp = (origin - start).flatLength() > CELL_SIZE * 1.5f;
+		if ( run(canRunUp ? start : origin, yaw, canRunUp ? &edge : NULL, NULL, NAV_JUMP, &found) )
+			addCandidate(cell, found, true, canRunUp, start);
+
+		// Or up something behind the gap
+		traceHull(&trace, knee, knee + forward * MANTLE_GAP, PLAYER_RADIUS, 90, CONTENTS_MANTLE);
+		if ( trace.fraction < 1 && run(canRunUp ? start : origin, yaw, canRunUp ? &edge : NULL, NULL, NAV_MANTLE, &found) && found.type == NAV_MANTLE )
 			addCandidate(cell, found, true, canRunUp, start);
 		return;
 	}
 
-	if ( isLadder && runOnto(origin, yaw, NAV_LADDER, &found) )
-	{
+	// Down through a low window, or along the walls of a corner onto a floor across the gap
+	traceHull(&trace, knee, knee + forward * 16, PLAYER_RADIUS, TypeHeight(NAV_CROUCH) - stepHeight);
+	if ( !trace.startsolid && trace.fraction * 16 >= 8 && run(origin, yaw, NULL, NULL, NAV_CROUCH, &found) )
 		addCandidate(cell, found, false, false, origin);
-		return;
+	if ( heading % 2 && (cells[cell].isDrop[heading / 2] || cells[cell].isDrop[(heading / 2 + 1) % 4]) && run(origin, yaw, NULL, NULL, NAV_WALK, &found) )
+		addCandidate(cell, found, false, false, origin);
+
+	if ( isLadder )
+	{
+		exploreLadder(cell, yaw);
+		if ( runOnto(origin, yaw, NAV_LADDER, &found) )
+		{
+			addCandidate(cell, found, false, false, origin);
+			return;
+		}
+	}
+
+	if ( isSteepStairs(origin, forward) )
+	{
+		bool isUp = run(origin, yaw, NULL, NULL, NAV_WALK, &found) && found.end.z > origin.z + STEP_HEIGHT;
+		if ( !isUp && runOnto(origin, yaw, NAV_MANTLE, &found) && found.end.z > origin.z + STEP_HEIGHT )
+		{
+			isUp = true;
+			found.type = NAV_MANTLE;
+		}
+		if ( isUp )
+		{
+			addCandidate(cell, found, false, false, origin);
+			return;
+		}
 	}
 
 	// Onto or over it, if there is an opening above
@@ -886,11 +1132,11 @@ void NavBaker::explore(int cell, int heading)
 	for ( float lift = STEP_HEIGHT; lift <= OPENING_REACH && !hasOpening; lift += OPENING_SPACING )
 	{
 		NavVec above = traceHull(&trace, origin, origin + NavVec(0, 0, lift), PLAYER_RADIUS, 30);
-		if ( trace.fraction < 1 )
-			break;
-
+		bool isCeiling = trace.fraction < 1;
 		traceHull(&trace, above, above + forward * 24, PLAYER_RADIUS, 30);
 		hasOpening = trace.fraction * 24 >= 12;
+		if ( isCeiling )
+			break;
 	}
 	if ( !hasOpening )
 		return;
@@ -898,6 +1144,110 @@ void NavBaker::explore(int cell, int heading)
 	if ( (runOnto(origin, yaw, NAV_JUMP, &found) && (found.end - origin).flatLength() > 12)
 		|| (runOnto(origin, yaw, NAV_MANTLE, &found) && (found.end - origin).flatLength() > 12) )
 		addCandidate(cell, found, true, false, origin);
+}
+
+// Ladders often end in the air, with the way on along their side or behind the player, who jumps there off the ladder
+void NavBaker::exploreLadder(int cell, float yaw)
+{
+	const NavVec origin = at(cell), forward(cosf(yaw * (M_PI / 180)), sinf(yaw * (M_PI / 180)), 0);
+	SimulatedPlayer player(clientNum, origin, NAV_WALK);
+	vector<SimulatedPlayer::State> rungs;
+	float nextRung = origin.z + STEP_HEIGHT * 3, top = -FLT_MAX;
+	for ( int frame = 0, lastRise = 0; frame < MAX_FRAMES && frame < lastRise + 10; frame++ )
+	{
+		player.move(player.isOnLadder() ? -70 : 0, yaw, KEY_MASK_FORWARD, 0);
+		if ( player.origin().z > top + 0.5f )
+		{
+			top = player.origin().z;
+			lastRise = frame;
+		}
+		if ( player.isOnLadder() && player.origin().z >= nextRung )
+		{
+			rungs.push_back(player.state());
+			nextRung = player.origin().z + RUNG_SPACING;
+		}
+	}
+
+	for ( int turn = 90; turn <= 270; turn += 45 )
+	{
+		// Of the heights that lead onto the same floor the middle one is the safest
+		vector<pair<size_t, Run>> leaps;
+		for ( size_t i = 0; i <= rungs.size(); i++ )
+		{
+			Run found;
+			bool hasLanded = i < rungs.size() && leap(rungs[i], yaw, yaw + turn, &found) && found.end.z > origin.z + STEP_HEIGHT * 2;
+			if ( !leaps.empty() && (!hasLanded || fabsf(found.end.z - leaps.back().second.end.z) > STEP_HEIGHT || found.type != leaps.back().second.type) )
+			{
+				const auto &best = leaps[leaps.size() / 2];
+				NavVec rung(rungs[best.first].ps.origin);
+				addLeap(cell, rung + forward * ARRIVE_DISTANCE, best.second);
+				leaps.clear();
+			}
+			if ( hasLanded )
+				leaps.push_back({ i, found });
+		}
+	}
+}
+
+// Jumping while facing the ladder pushes off it backwards, and in the air a player can still steer
+bool NavBaker::leap(const SimulatedPlayer::State &rung, float ladderYaw, float yaw, Run *result) const
+{
+	SimulatedPlayer player(clientNum, NavVec(), NAV_WALK);
+	player.setState(rung);
+	result->type = NAV_JUMP;
+	for ( int frame = 0; frame < MAX_LEAP_FRAMES; frame++ )
+	{
+		player.move(player.isOnLadder() ? -70 : 0, player.isOnLadder() ? ladderYaw : yaw, KEY_MASK_FORWARD, result->type == NAV_MANTLE ? 0 : KEY_MASK_JUMP);
+		result->end = player.origin();
+		result->time = (frame + 1) * FRAME_MS / 1000.0f;
+		if ( isDeadly(result->end) || player.isOnLadder() )
+			return false;
+		if ( player.isMantling() )
+			result->type = NAV_MANTLE;
+		else if ( player.isOnGround() )
+			return hasFloorBelow(result->end);
+	}
+	return false;
+}
+
+void NavBaker::addLeap(int from, const NavVec &takeoff, const Run &found)
+{
+	int to = cellOf(found.end);
+	if ( to < 0 || to == from )
+		return;
+
+	spread();
+	NavVec start = at(from), target = at(to);
+	Run aimed;
+	if ( isNear(from, to, (target - start).length() + found.time * RUN_SPEED) || !run(start, 0, &takeoff, &target, found.type, &aimed) )
+		return;
+
+	Candidate candidate;
+	candidate.from = from;
+	candidate.to = to;
+	candidate.link.from = start;
+	candidate.link.takeoff = takeoff;
+	candidate.link.to = target;
+	candidate.link.type = found.type;
+	candidate.link.cost = max(aimed.time * RUN_SPEED, (target - start).length()) + JUMP_COST;
+	candidates.push_back(candidate);
+}
+
+// Whether steps go up there that are hardly deep. A player runs up them like a ramp, or holds jump on the steepest.
+bool NavBaker::isSteepStairs(const NavVec &origin, const NavVec &forward) const
+{
+	trace_t trace;
+	NavVec at = traceHull(&trace, origin, origin + forward * 16, PLAYER_RADIUS, 70);
+	for ( int step = 0; step < 3; step++ )
+	{
+		NavVec up = traceHull(&trace, at, at + NavVec(0, 0, STEP_HEIGHT), PLAYER_RADIUS, 70);
+		NavVec ahead = traceHull(&trace, up, up + forward * 2, PLAYER_RADIUS, 70);
+		NavVec down = traceHull(&trace, ahead, ahead - NavVec(0, 0, STEP_HEIGHT), PLAYER_RADIUS, 70);
+		if ( down.z < at.z + 4 )
+			return false;
+		at = down;
+	}
+	return true;
 }
 
 // Also takes an edge it gets stuck on, like the top of a ladder, as the way on can be beside or behind it
@@ -1073,6 +1423,7 @@ void NavBaker::buildPolygons()
 				int edge = isX ? rows[step * width + (direction == 0 ? width - 1 : 0)] : rows[(direction == 1 ? height - 1 : 0) * width + step];
 				int next = cells[edge].next[direction];
 				isStopped[direction] = next < 0 || cells[next].polygon >= 0 || cells[next].type != cells[first].type
+					|| fabsf(cells[next].offX - cells[first].offX) > 0.5f || fabsf(cells[next].offY - cells[first].offY) > 0.5f
 					|| (step && cells[side.back()].next[isX ? 1 : 0] != next)
 					|| fabsf(cells[first].z + ((cells[next].x - cells[first].x) * slope[0] + (cells[next].y - cells[first].y) * slope[1]) * CELL_SIZE - cells[next].z) > PLANE_TOLERANCE;
 				side.push_back(next);
@@ -1147,9 +1498,12 @@ void NavBaker::buildPortals()
 			portal.polygons[0] = polygonA;
 			portal.polygons[1] = polygonB;
 			portal.axis = axis;
-			portal.at = ((axis ? cells[i].y : cells[i].x) + 0.5f) * CELL_SIZE;
-			portal.low = (axis ? cells[i].x : cells[i].y) * CELL_SIZE;
-			portal.high = (axis ? cells[last].x : cells[last].y) * CELL_SIZE;
+			NavVec low = at(i), lowNext = at(next), high = at(last), highNext = at(lastNext);
+			portal.at = axis ? (low.y + lowNext.y) / 2 : (low.x + lowNext.x) / 2;
+			portal.low = axis ? max(low.x, lowNext.x) : max(low.y, lowNext.y);
+			portal.high = axis ? min(high.x, highNext.x) : min(high.y, highNext.y);
+			if ( portal.low > portal.high )
+				portal.low = portal.high = (portal.low + portal.high) / 2;
 			mesh->portals.push_back(portal);
 		}
 	}
@@ -1183,6 +1537,15 @@ void NavBaker::buildLinks()
 
 		if ( !candidate.isTricky && !isReliable(candidate.link, true) )
 		{
+			if ( candidate.canRunUp )
+			{
+				Candidate running = candidate;
+				running.canRunUp = false;
+				running.link.from = candidate.runUp;
+				running.link.takeoff = Takeoff(candidate.runUp, link.takeoff);
+				running.link.cost += (candidate.runUp - link.takeoff).length();
+				line.push(running);
+			}
 			if ( !isReliable(candidate.link, false) )
 				continue;
 
