@@ -3,7 +3,7 @@ const { scene, toThree, addLegend } = window.mapview
 const { nav, manual } = navmesh
 
 const STANCES = { 1: 0x2ecc71, 2: 0x3498db, 4: 0x9b59b6 }
-const LINKS = { 1: 0xffffff, 8: 0xf1c40f, 16: 0x48dbfb, 32: 0xff9f43 }
+const LINKS = { 1: 0xffffff, 2: 0xffffff, 4: 0xffffff, 8: 0xf1c40f, 16: 0x48dbfb, 32: 0xff9f43 }
 const MANUAL = 0xff4757
 const LIFT = 11 // Uneven floor rises up to PLANE_TOLERANCE of navmesh_bake.cpp above its polygon
 const DRAW_LAST = 1e6 // After the map's blended layers, which would cover it
