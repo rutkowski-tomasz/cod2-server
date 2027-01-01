@@ -474,9 +474,9 @@ void NavMesh::buildPoints(int goalPolygon, const NavVec &goal, vector<NavPoint> 
 	}
 	reverse(ways.begin(), ways.end());
 
-	// Walk sections end at links and where the stance changes
+	// Walk sections end at links
 	NavVec at = visits[startPolygon].at;
-	int polygon = startPolygon, sectionStart = startPolygon;
+	int sectionStart = startPolygon;
 	vector<Way> section;
 	for ( auto &way : ways )
 	{
@@ -494,23 +494,10 @@ void NavMesh::buildPoints(int goalPolygon, const NavVec &goal, vector<NavPoint> 
 			section.clear();
 			sectionStart = way.polygon;
 		}
-		else if ( polygons[way.polygon].type != polygons[polygon].type )
-		{
-			const NavPortal &portal = portals[way.portal];
-			const NavPolygon &into = polygons[way.polygon];
-			NavVec crossing = visits[way.polygon].at;
-			(portal.axis ? crossing.y : crossing.x) = PortalEdge(portal, into, way.polygon);
-			crossing.z = into.heightAt(crossing.x, crossing.y);
-			walkSection(section, sectionStart, at, crossing, points);
-			at = crossing;
-			section.clear();
-			sectionStart = way.polygon;
-		}
 		else
 		{
 			section.push_back(way);
 		}
-		polygon = way.polygon;
 	}
 	walkSection(section, sectionStart, at, goal, points);
 	NavPoint end = { goal, polygons[goalPolygon].type };
@@ -525,9 +512,13 @@ static float Side(const NavVec &a, const NavVec &b, const NavVec &c)
 // Pulls the way through the portals tight and adds its points, all but the last
 void NavMesh::walkSection(const vector<Way> &ways, int polygon, const NavVec &from, const NavVec &to, vector<NavPoint> *points) const
 {
-	int type = polygons[polygon].type;
-	vector<NavVec> corners(1, from);
-	vector<int> cornerPolygons(1, polygon);
+	struct Corner
+	{
+		NavVec at;
+		int polygon, gate;
+		bool isStance; // The stance changes here
+	};
+	vector<Corner> corners(1, Corner { from, polygon, -1, false });
 
 	// Only the polygons themselves are known to be free, so the way leaves one and enters the next at their edges
 	vector<NavVec> lefts, rights;
@@ -590,20 +581,49 @@ void NavMesh::walkSection(const vector<Way> &ways, int polygon, const NavVec &fr
 
 		int cornerPolygon = gatePolygons[corner];
 		apex.z = polygons[cornerPolygon].heightAt(apex.x, apex.y);
-		corners.push_back(apex);
-		cornerPolygons.push_back(cornerPolygon);
+		corners.push_back(Corner { apex, cornerPolygon, corner, false });
 		left = right = apex;
 		leftIndex = rightIndex = i = corner;
 	}
 
-	// The search picked the portals without seeing the whole way, so skip corners a straight walk can
-	corners.push_back(to);
-	for ( size_t i = 0; i + 1 < corners.size(); )
+	corners.push_back(Corner { to, ways.empty() ? polygon : ways.back().polygon, (int)gatePolygons.size(), false });
+
+	// Where the way enters a polygon with another stance
+	vector<Corner> stops(1, corners[0]);
+	for ( size_t i = 1; i < corners.size(); i++ )
 	{
-		NavPoint point = { corners[i], type };
+		const Corner &last = corners[i - 1], &next = corners[i];
+		for ( int gate = (last.gate + 1) | 1; gate < next.gate; gate += 2 )
+		{
+			const NavPolygon &into = polygons[gatePolygons[gate]];
+			if ( into.type == polygons[gatePolygons[gate - 1]].type )
+				continue;
+
+			const NavPortal &portal = portals[ways[gate / 2].portal];
+			float edge = PortalEdge(portal, into, gatePolygons[gate]);
+			NavVec way = next.at - last.at, crossing;
+			float length = portal.axis ? way.y : way.x;
+			float part = fabsf(length) < 0.01f ? 0 : (edge - (portal.axis ? last.at.y : last.at.x)) / length;
+			float along = portal.axis ? last.at.x + way.x * part : last.at.y + way.y * part;
+			along = min(max(along, portal.low), portal.high);
+			crossing = portal.axis ? NavVec(along, edge, 0) : NavVec(edge, along, 0);
+			crossing.z = into.heightAt(crossing.x, crossing.y);
+			stops.push_back(Corner { crossing, gatePolygons[gate], gate, true });
+		}
+		stops.push_back(next);
+		if ( next.gate % 2 == 1 && next.gate < (int)gatePolygons.size() )
+			stops.back().isStance = polygons[gatePolygons[next.gate]].type != polygons[gatePolygons[next.gate - 1]].type;
+	}
+
+	// The search picked the portals without seeing the whole way, so skip corners a straight walk can
+	for ( size_t i = 0; i + 1 < stops.size(); )
+	{
+		NavPoint point = { stops[i].at, polygons[stops[i].polygon].type };
 		points->push_back(point);
-		size_t next = min(i + NAV_SMOOTH_POINTS, corners.size() - 1);
-		while ( next > i + 1 && !canWalkStraight(cornerPolygons[i], corners[i], corners[next]) )
+		size_t next = i + 1;
+		while ( next + 1 < stops.size() && next < i + NAV_SMOOTH_POINTS && !stops[next].isStance )
+			next++;
+		while ( next > i + 1 && !canWalkStraight(stops[i].polygon, stops[i].at, stops[next].at) )
 			next--;
 		i = next;
 	}
@@ -621,6 +641,8 @@ bool NavMesh::canWalkStraight(int polygon, const NavVec &from, const NavVec &to)
 		const NavPolygon &p = polygons[polygon];
 		if ( to.x >= p.minX - slack && to.x <= p.maxX + slack && to.y >= p.minY - slack && to.y <= p.maxY + slack )
 			return fabsf(p.heightAt(to.x, to.y) - to.z) < 2 * NAV_STEP_HEIGHT;
+		if ( p.type != type )
+			return false;
 
 		int next = -1;
 		float nextAt = FLT_MAX;
@@ -645,7 +667,7 @@ bool NavMesh::canWalkStraight(int polygon, const NavVec &from, const NavVec &to)
 			next = other;
 			nextAt = share;
 		}
-		if ( next < 0 || polygons[next].type != type )
+		if ( next < 0 )
 			return false;
 
 		polygon = next;

@@ -27,6 +27,8 @@ node tools/navmesh/navmesh.js render mp_harbor --top --cut 240
 walk 433 -163 8  976 -728 16 cost=0
 // plank between the roofs, both ways
 walk 120 40 256  300 40 256 both
+// down the shaft of a lift, with a cost that keeps bots from using it as a shortcut
+crouch 36 -1320 8  92 -1236 -56 cost=3000
 ```
 
 - Types: `walk`, `crouch`, `prone`, `ladder`, `jump`, `mantle`, or a number for one of the mod's own (64 and up).
@@ -42,6 +44,8 @@ isLoaded = navmeshLoad("navmeshes/" + getCvar("mapname"));
 if (isDefined(isLoaded) && isLoaded)
 	path = navmeshFindPath(bot.origin, target.origin);
 ```
+
+A mantle can end in a place too low to stand in, such as a vent. The player can't move there before it crouches, so take a bot up at the height of the next point as arrived, even when it is some 20 units off. The point after that has the stance.
 
 [FUNCTIONS.md](../../server/FUNCTIONS.md#navmesh) lists the functions. The files are read from fs_game like any other, loose or in an iwd.
 

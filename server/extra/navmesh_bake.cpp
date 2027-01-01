@@ -4,6 +4,7 @@
 #include <float.h>
 #include <deque>
 #include <map>
+#include <queue>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -29,13 +30,17 @@ using namespace std;
 #define FRAME_MS 50
 #define MAX_FRAMES 100
 #define RUN_UP_CELLS 8
+#define STAY_FRAMES 8
 #define ARRIVE_DISTANCE 10.0f
+#define OPENING_REACH 80.0f // Up to where a jump or mantle can lead into an opening
+#define OPENING_SPACING 12.0f
 
 #define HEADINGS 8
 #define BORDER_SPACING 3 // Cells between the borders tried
 #define LINK_GAIN 1.3f   // How much longer the way without a link has to be
 #define LINK_GAIN_FLAT 40.0f
 #define JUMP_COST 60.0f  // Walking around something small beats climbing over it
+#define TRICKY_COST 300.0f // For a link bots miss now and then, so they take it only for want of a better way
 #define START_SPREAD 6.0f
 
 #define STANCE_SPREAD 4  // Cells around low places a bot is already down in, which also joins them up
@@ -59,15 +64,20 @@ struct Cell
 	int polygon;
 };
 
+static float TypeHeight(int type)
+{
+	return type == NAV_PRONE ? 30 : type == NAV_CROUCH ? 50 : 70;
+}
+
 // A player in a free client slot, moved by the engine
 class SimulatedPlayer
 {
 public:
-	SimulatedPlayer(int clientNum, const NavVec &origin) : ps(level.clients[clientNum].ps)
+	SimulatedPlayer(int clientNum, const NavVec &origin, int stance) : ps(level.clients[clientNum].ps), stance(stance)
 	{
 		memset(&ps, 0, sizeof(ps));
 		ps.pm_type = PM_NORMAL;
-		ps.pm_flags = PMF_PLAYER;
+		ps.pm_flags = PMF_PLAYER | (stance == NAV_PRONE ? PMF_PRONE : stance == NAV_CROUCH ? PMF_CROUCH : 0);
 		ps.clientNum = clientNum;
 		ps.commandTime = 1000;
 		ps.gravity = 800;
@@ -75,14 +85,14 @@ public:
 		ps.stats[0] = 100;
 		ps.groundEntityNum = ENTITYNUM_WORLD;
 		ps.holdBreathScale = 1;
-		ps.viewHeightTarget = 60;
-		ps.viewHeightCurrent = 60;
+		ps.viewHeightTarget = stance == NAV_PRONE ? 11 : stance == NAV_CROUCH ? 40 : 60;
+		ps.viewHeightCurrent = ps.viewHeightTarget;
 		ps.origin[0] = origin.x;
 		ps.origin[1] = origin.y;
 		ps.origin[2] = origin.z;
 		ps.mins[0] = ps.mins[1] = -PLAYER_RADIUS;
 		ps.maxs[0] = ps.maxs[1] = PLAYER_RADIUS;
-		ps.maxs[2] = 70;
+		ps.maxs[2] = TypeHeight(stance);
 
 		memset(&pm, 0, sizeof(pm));
 		pm.ps = &ps;
@@ -103,7 +113,7 @@ public:
 		memset(&pm.cmd, 0, sizeof(pm.cmd));
 		pm.cmd.serverTime = ps.commandTime + FRAME_MS;
 		pm.cmd.forwardmove = forward;
-		pm.cmd.buttons = buttons;
+		pm.cmd.buttons = buttons | (stance == NAV_PRONE ? KEY_MASK_PRONE : stance == NAV_CROUCH ? KEY_MASK_CROUCH : 0);
 		pm.cmd.angles[0] = (int)(pitch * 65536 / 360) & 65535;
 		pm.cmd.angles[1] = (int)(yaw * 65536 / 360) & 65535;
 		Pmove(&pm);
@@ -118,6 +128,7 @@ public:
 private:
 	playerState_t &ps;
 	pmove_t pm;
+	int stance;
 };
 
 struct Run
@@ -126,13 +137,6 @@ struct Run
 	float time;
 	int type;
 };
-
-static float TypeHeight(int type)
-{
-	if ( type == NAV_WALK )
-		return 70;
-	return type == NAV_CROUCH ? 50 : 30;
-}
 
 class NavBaker
 {
@@ -151,7 +155,9 @@ private:
 	{
 		int from, to;
 		NavLink link;
-		bool operator<(const Candidate &o) const { return link.cost < o.link.cost; }
+		bool isTricky;
+		Candidate() : isTricky(false) {}
+		bool operator<(const Candidate &o) const { return link.cost > o.link.cost; } // The cheapest is the greatest
 	};
 
 	NavMesh *mesh;
@@ -179,10 +185,13 @@ private:
 
 	int findCell(int x, int y, float z, float reach) const;
 	int addCell(int x, int y, float z, bool isSteady);
+	bool hasFloorBelow(const NavVec &origin, trace_t *floor = NULL) const;
 	bool findFloor(NavVec from, float down, int type, float *z, bool *isSteady, bool *isDrop) const;
 	int seed(const NavVec &origin, float down);
+	int addPerch(const NavVec &origin);
 	void spread();
 	void spreadTo(int index, int direction);
+	bool moveOver(const NavVec &origin, NavVec ahead, int type, float stepHeight, NavVec *over) const;
 	void checkSlopes(size_t firstCell);
 	void checkCrossing(int from, int direction);
 
@@ -191,9 +200,10 @@ private:
 	void addCandidate(int from, const Run &run, bool isJump, bool canRunUp, const NavVec &runUp);
 	void addLadderDown(int top, int bottom);
 	bool isNear(int from, int to, float cost);
-	bool isOnGrid(const NavVec &origin) const;
-	bool run(const NavVec &from, float yaw, const NavVec *takeoff, const NavVec *target, int type, Run *result, bool isRunning = false);
-	bool isReliable(const NavLink &link);
+	bool canStand(const NavVec &origin) const;
+	bool run(const NavVec &from, float yaw, const NavVec *takeoff, const NavVec *target, int type, Run *result, bool mustStay = false, const NavVec &heading = NavVec());
+	bool runOnto(const NavVec &from, float yaw, int type, Run *result);
+	bool isReliable(const NavLink &link, bool isStrict);
 
 	void spreadStances();
 	void removeLedges();
@@ -333,7 +343,17 @@ int NavBaker::addCell(int x, int y, float z, bool isSteady)
 	return index;
 }
 
-// Drops the hull and says where it stands. The floor has to be under its middle, or it hangs over a ledge.
+// Under the middle of a player standing there, who otherwise hangs over a ledge
+bool NavBaker::hasFloorBelow(const NavVec &origin, trace_t *floor) const
+{
+	trace_t trace;
+	traceHull(&trace, origin + NavVec(0, 0, 1), origin - NavVec(0, 0, STEP_HEIGHT + 6), 3, 6);
+	if ( floor )
+		*floor = trace;
+	return trace.fraction < 1;
+}
+
+// Drops the hull and says where it stands, which needs floor below its middle
 bool NavBaker::findFloor(NavVec from, float down, int type, float *z, bool *isSteady, bool *isDrop) const
 {
 	trace_t trace;
@@ -348,8 +368,7 @@ bool NavBaker::findFloor(NavVec from, float down, int type, float *z, bool *isSt
 	}
 
 	trace_t middle;
-	traceHull(&middle, floor + NavVec(0, 0, 1), floor - NavVec(0, 0, STEP_HEIGHT + 6), 3, 6);
-	if ( middle.fraction == 1 )
+	if ( !hasFloorBelow(floor, &middle) )
 	{
 		*isDrop = true;
 		return false;
@@ -391,6 +410,36 @@ int NavBaker::seed(const NavVec &origin, float down)
 	return best;
 }
 
+// Adds the cell closest to where a player stands on an edge, without floor below the middle
+int NavBaker::addPerch(const NavVec &origin)
+{
+	int centerX = lroundf(origin.x / CELL_SIZE), centerY = lroundf(origin.y / CELL_SIZE);
+	int bestX = 0, bestY = 0;
+	float bestZ = 0, bestDistance = FLT_MAX;
+	for ( int y = centerY - 1; y <= centerY + 1; y++ )
+	{
+		for ( int x = centerX - 1; x <= centerX + 1; x++ )
+		{
+			trace_t trace;
+			NavVec from = origin + NavVec(0, 0, 4);
+			NavVec over = traceHull(&trace, from, NavVec(x * CELL_SIZE, y * CELL_SIZE, from.z), PLAYER_RADIUS, 70);
+			float distance = (over - from).flatLength();
+			if ( trace.startsolid || trace.fraction < 1 || distance >= bestDistance )
+				continue;
+
+			NavVec floor = traceHull(&trace, over, over - NavVec(0, 0, 8), PLAYER_RADIUS, 70);
+			if ( trace.fraction == 1 || trace.normal[2] < MIN_FLOOR_NORMAL )
+				continue;
+
+			bestX = x;
+			bestY = y;
+			bestZ = floor.z;
+			bestDistance = distance;
+		}
+	}
+	return bestDistance < FLT_MAX ? addCell(bestX, bestY, bestZ, true) : -1;
+}
+
 void NavBaker::spread()
 {
 	size_t firstCell = checkedCells;
@@ -413,20 +462,14 @@ void NavBaker::spreadTo(int index, int direction)
 
 	for ( int type = cells[index].type; type <= NAV_PRONE; type <<= 1 )
 	{
-		trace_t trace;
-		float height = TypeHeight(type), stepHeight = type == NAV_PRONE ? PRONE_STEP_HEIGHT : STEP_HEIGHT;
-		NavVec up = traceHull(&trace, origin, origin + NavVec(0, 0, stepHeight), PLAYER_RADIUS, height);
-		if ( trace.startsolid )
-			continue;
-
-		ahead.z = up.z;
-		traceHull(&trace, up, ahead, PLAYER_RADIUS, height);
-		if ( trace.fraction < 1 )
+		float stepHeight = type == NAV_PRONE ? PRONE_STEP_HEIGHT : STEP_HEIGHT;
+		NavVec over;
+		if ( !moveOver(origin, ahead, type, stepHeight, &over) )
 			continue;
 
 		float z;
 		bool isSteady, isDrop = false;
-		if ( !findFloor(ahead, up.z - origin.z + stepHeight, type, &z, &isSteady, &isDrop) )
+		if ( !findFloor(over, over.z - origin.z + stepHeight, type, &z, &isSteady, &isDrop) )
 		{
 			cells[index].isDrop[direction] = isDrop;
 			return;
@@ -442,6 +485,25 @@ void NavBaker::spreadTo(int index, int direction)
 		cells[index].next[direction] = next;
 		return;
 	}
+}
+
+// Moves the hull level first and a step up only when that is blocked, as the game does: under something low there
+// is no room to step up
+bool NavBaker::moveOver(const NavVec &origin, NavVec ahead, int type, float stepHeight, NavVec *over) const
+{
+	trace_t trace;
+	float height = TypeHeight(type);
+	ahead.z = origin.z;
+	*over = traceHull(&trace, origin, ahead, PLAYER_RADIUS, height);
+	if ( trace.startsolid )
+		return false;
+	if ( trace.fraction == 1 )
+		return true;
+
+	NavVec up = traceHull(&trace, origin, origin + NavVec(0, 0, stepHeight), PLAYER_RADIUS, height);
+	ahead.z = up.z;
+	*over = traceHull(&trace, up, ahead, PLAYER_RADIUS, height);
+	return trace.fraction == 1;
 }
 
 // Keeps the steps over places too steep to stand on, such as the edges of stairs, only where a player gets across
@@ -482,7 +544,7 @@ void NavBaker::checkCrossing(int from, int direction)
 	if ( to < 0 || cells[from].type != NAV_WALK || cells[to].type != NAV_WALK )
 		return;
 
-	SimulatedPlayer player(clientNum, at(from));
+	SimulatedPlayer player(clientNum, at(from), NAV_WALK);
 	float length = (at(to) - at(from)).flatLength();
 	for ( int frame = 0; frame < 10 + (int)slope.size() * 2; frame++ )
 	{
@@ -506,28 +568,40 @@ static float YawOf(const NavVec &way)
 	return atan2f(way.y, way.x) * (180 / M_PI);
 }
 
-// Moves a player the way bots do: looking at and running to the next point. Without a target it keeps the
-// heading until it stands somewhere else. With `isRunning` it starts at full speed.
-bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const NavVec *target, int type, Run *result, bool isRunning)
+static bool IsAt(const NavVec &target, const NavVec &origin)
 {
-	SimulatedPlayer player(clientNum, from);
+	return (target - origin).flatLength() < ARRIVE_DISTANCE && fabsf(target.z - origin.z) < STEP_HEIGHT;
+}
+
+bool NavBaker::canStand(const NavVec &origin) const
+{
+	trace_t trace;
+	traceHull(&trace, origin, origin, PLAYER_RADIUS, TypeHeight(NAV_WALK));
+	return !trace.startsolid;
+}
+
+// Moves a player the way bots do: looking at and running to the next point. Without a target it keeps the
+// heading until it stands somewhere else. With `mustStay` the target has to be a place
+// to stop at too. It starts at full speed towards `heading`, if given.
+bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const NavVec *target, int type, Run *result, bool mustStay, const NavVec &heading)
+{
+	int stance = type == NAV_CROUCH || type == NAV_PRONE ? type : (int)NAV_WALK;
+	SimulatedPlayer player(clientNum, from, stance);
 	runs++;
 
-	if ( isRunning )
-	{
-		NavVec way = (takeoff ? *takeoff : *target) - from;
-		way.z = 0;
-		player.setVelocity(way * (RUN_SPEED / max(way.length(), 1.0f)));
-	}
+	player.setVelocity(heading * (RUN_SPEED / NavMesh::costScale(stance)));
 
 	bool hasTakenOff = !takeoff, hasLeftGround = false, isLadderDown = type == NAV_LADDER && target && target->z < from.z;
 	float peak = from.z, ladderYaw = 0;
-	int stuckFrames = 0;
-	result->type = NAV_WALK;
+	int stuckFrames = 0, arrivedFrame = -1;
+	result->type = stance;
+	result->end = from;
+	result->time = 0;
 
 	for ( int frame = 0; frame < MAX_FRAMES; frame++ )
 	{
 		NavVec before = player.origin();
+		bool wasMantling = player.isMantling();
 		if ( !hasTakenOff && (*takeoff - before).flatLength() < ARRIVE_DISTANCE )
 			hasTakenOff = true;
 
@@ -537,11 +611,14 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 		if ( !player.isOnLadder() )
 			ladderYaw = isLadderDown ? yaw + 180 : yaw;
 
-		bool isJumping = hasTakenOff && (type == NAV_MANTLE || (type == NAV_JUMP && !hasLeftGround));
+		bool isJumping = hasTakenOff && arrivedFrame < 0 && (type == NAV_MANTLE || (type == NAV_JUMP && !hasLeftGround));
 		player.move(player.isOnLadder() ? -70 : 0, ladderYaw, isLadderDown ? KEY_MASK_BACK : KEY_MASK_FORWARD, isJumping ? KEY_MASK_JUMP : 0);
 
 		NavVec origin = player.origin();
 		if ( isDeadly(origin) )
+			return false;
+
+		if ( stance != NAV_WALK && (player.isMantling() || player.isOnLadder()) )
 			return false;
 
 		if ( player.isMantling() )
@@ -556,6 +633,14 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 			continue;
 		}
 
+		// Up into a low place, where it can't move until it gets down
+		if ( wasMantling && !canStand(origin) )
+		{
+			result->end = origin;
+			result->time = (frame + 1) * FRAME_MS / 1000.0f;
+			return !target || IsAt(*target, origin);
+		}
+
 		if ( !player.isOnGround() )
 		{
 			hasLeftGround = true;
@@ -566,12 +651,27 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 		}
 		peak = origin.z;
 
+		if ( arrivedFrame >= 0 )
+		{
+			if ( fabsf(target->z - origin.z) > STEP_HEIGHT )
+				return false;
+			if ( frame >= arrivedFrame + STAY_FRAMES )
+				return true;
+			continue;
+		}
+
 		result->end = origin;
 		result->time = (frame + 1) * FRAME_MS / 1000.0f;
-		if ( hasTakenOff && target && (*target - origin).flatLength() < ARRIVE_DISTANCE && fabsf(target->z - origin.z) < STEP_HEIGHT )
-			return true;
+		if ( hasTakenOff && target && IsAt(*target, origin) )
+		{
+			if ( !mustStay )
+				return true;
+			arrivedFrame = frame;
+			continue;
+		}
 
-		if ( hasTakenOff && !target && (hasLeftGround || (origin - from).flatLength() > 40) )
+		// The top of a ladder is a narrow edge, so without a target it goes on until it stands on more than that
+		if ( hasTakenOff && !target && (hasLeftGround || (origin - from).flatLength() > 40) && hasFloorBelow(origin) )
 			return true;
 
 		// Landed short of the target
@@ -585,22 +685,32 @@ bool NavBaker::run(const NavVec &from, float yaw, const NavVec *takeoff, const N
 	return false;
 }
 
-// Bots arrive a little off and at any speed, so a move that needs its exact start is no use
-bool NavBaker::isReliable(const NavLink &link)
+// Bots arrive a little off and at any speed, so a move that needs its exact start is no use. A strict check also takes
+// them coming out of a turn, and staying where it ends.
+bool NavBaker::isReliable(const NavLink &link, bool isStrict)
 {
 	const NavVec *takeoff = (link.takeoff - link.from).length() > 1 ? &link.takeoff : NULL;
+	NavVec way = link.to - link.from, ahead = (takeoff ? *takeoff : link.to) - link.from;
+	way.z = ahead.z = 0;
+	way = way * (1 / max(way.length(), 1.0f));
 	Run result;
-	if ( !run(link.from, 0, takeoff, &link.to, link.type, &result, true) )
+	if ( !run(link.from, 0, takeoff, &link.to, link.type, &result, isStrict, ahead * (1 / max(ahead.length(), 1.0f))) )
 		return false;
 
-	NavVec way = link.to - link.from;
-	float flat = max(way.flatLength(), 1.0f);
-	NavVec aside(-way.y / flat * START_SPREAD, way.x / flat * START_SPREAD, 0);
 	for ( int side = -1; side <= 1; side += 2 )
 	{
+		NavVec aside(-way.y * side, way.x * side, 0);
 		trace_t trace;
-		NavVec start = traceHull(&trace, link.from, link.from + aside * side, PLAYER_RADIUS, 70);
-		if ( !trace.startsolid && !run(start, 0, takeoff, &link.to, link.type, &result) )
+		NavVec start = traceHull(&trace, link.from, link.from + aside * START_SPREAD, PLAYER_RADIUS, TypeHeight(link.type));
+		if ( trace.startsolid )
+			continue;
+
+		if ( !run(start, 0, takeoff, &link.to, link.type, &result, isStrict) )
+			return false;
+
+		// Neither a drop nor a jump leaves time to lose the speed of a turn. Bots can rest before a jump.
+		bool isAfterTurn = link.type <= NAV_PRONE || (isStrict && link.type == NAV_JUMP && !takeoff);
+		if ( isAfterTurn && !run(start, 0, takeoff, &link.to, link.type, &result, isStrict, aside * -1) )
 			return false;
 	}
 	return true;
@@ -703,7 +813,7 @@ void NavBaker::exploreBorders(size_t firstCell)
 {
 	for ( size_t i = firstCell; i < cells.size(); i++ )
 	{
-		if ( cells[i].type != NAV_WALK || !cells[i].isSteady )
+		if ( !cells[i].isSteady )
 			continue;
 
 		for ( int heading = 0; heading < HEADINGS; heading++ )
@@ -727,13 +837,23 @@ void NavBaker::explore(int cell, int heading)
 	float yaw = heading * 45, radians = yaw * (M_PI / 180);
 	NavVec forward(cosf(radians), sinf(radians), 0);
 
+	int stance = cells[cell].type;
+	float stepHeight = stance == NAV_PRONE ? PRONE_STEP_HEIGHT : STEP_HEIGHT;
 	trace_t trace;
-	NavVec knee = origin + NavVec(0, 0, STEP_HEIGHT);
-	traceHull(&trace, knee, knee + forward * 16, PLAYER_RADIUS, 52);
+	NavVec knee = origin + NavVec(0, 0, stepHeight);
+	traceHull(&trace, knee, knee + forward * 16, PLAYER_RADIUS, TypeHeight(stance) - stepHeight);
 	bool isBlocked = trace.startsolid || trace.fraction * 16 < 8;
 	bool isLadder = isBlocked && trace.surfaceFlags & SURF_LADDER;
 
+	// From low places only down off a ledge, as anything else takes standing up
 	Run found;
+	if ( stance != NAV_WALK )
+	{
+		if ( !isBlocked && run(origin, yaw, NULL, NULL, stance, &found) )
+			addCandidate(cell, found, false, false, origin);
+		return;
+	}
+
 	if ( !isBlocked )
 	{
 		// Off the ledge, and over the gap
@@ -755,22 +875,46 @@ void NavBaker::explore(int cell, int heading)
 		return;
 	}
 
-	if ( isLadder && run(origin, yaw, NULL, NULL, NAV_LADDER, &found) )
+	if ( isLadder && runOnto(origin, yaw, NAV_LADDER, &found) )
 	{
 		addCandidate(cell, found, false, false, origin);
 		return;
 	}
 
-	// Onto or over it, if there is room above
-	NavVec above = traceHull(&trace, origin, origin + NavVec(0, 0, 80), PLAYER_RADIUS, 30);
-	traceHull(&trace, above, above + forward * 24, PLAYER_RADIUS, 30);
-	if ( above.z - origin.z < STEP_HEIGHT || trace.fraction * 24 < 12 )
+	// Onto or over it, if there is an opening above
+	bool hasOpening = false;
+	for ( float lift = STEP_HEIGHT; lift <= OPENING_REACH && !hasOpening; lift += OPENING_SPACING )
+	{
+		NavVec above = traceHull(&trace, origin, origin + NavVec(0, 0, lift), PLAYER_RADIUS, 30);
+		if ( trace.fraction < 1 )
+			break;
+
+		traceHull(&trace, above, above + forward * 24, PLAYER_RADIUS, 30);
+		hasOpening = trace.fraction * 24 >= 12;
+	}
+	if ( !hasOpening )
 		return;
 
-	if ( run(origin, yaw, NULL, NULL, NAV_JUMP, &found) && (found.end - origin).flatLength() > 12 )
+	if ( (runOnto(origin, yaw, NAV_JUMP, &found) && (found.end - origin).flatLength() > 12)
+		|| (runOnto(origin, yaw, NAV_MANTLE, &found) && (found.end - origin).flatLength() > 12) )
 		addCandidate(cell, found, true, false, origin);
-	else if ( run(origin, yaw, NULL, NULL, NAV_MANTLE, &found) && (found.end - origin).flatLength() > 12 )
-		addCandidate(cell, found, true, false, origin);
+}
+
+// Also takes an edge it gets stuck on, like the top of a ladder, as the way on can be beside or behind it
+bool NavBaker::runOnto(const NavVec &from, float yaw, int type, Run *result)
+{
+	if ( run(from, yaw, NULL, NULL, type, result) )
+		return true;
+
+	if ( result->end.z < from.z + STEP_HEIGHT )
+		return false;
+
+	int perch = addPerch(result->end);
+	if ( perch < 0 )
+		return false;
+
+	result->end = at(perch);
+	return true;
 }
 
 //
@@ -1014,10 +1158,13 @@ void NavBaker::buildPortals()
 // Keeps a link if it still saves something next to the mesh and the cheaper links
 void NavBaker::buildLinks()
 {
-	sort(candidates.begin(), candidates.end());
+	// Cheapest first, where tricky ones go back in line at their higher cost
+	priority_queue<Candidate> line(less<Candidate>(), candidates);
 	mesh->prepare();
-	for ( auto &candidate : candidates )
+	while ( !line.empty() )
 	{
+		Candidate candidate = line.top();
+		line.pop();
 		int from = nearestKept(candidate.from), to = nearestKept(candidate.to);
 		if ( from < 0 || to < 0 )
 			continue;
@@ -1033,9 +1180,17 @@ void NavBaker::buildLinks()
 		float limit = link.cost * LINK_GAIN + LINK_GAIN_FLAT, cost;
 		if ( mesh->findPath(at(from), at(to), 0, NULL, &cost, limit) && cost <= limit )
 			continue;
-		if ( !isReliable(candidate.link) )
-			continue;
 
+		if ( !candidate.isTricky && !isReliable(candidate.link, true) )
+		{
+			if ( !isReliable(candidate.link, false) )
+				continue;
+
+			candidate.isTricky = true;
+			candidate.link.cost += TRICKY_COST;
+			line.push(candidate);
+			continue;
+		}
 		mesh->addBakedLink(link);
 	}
 }
