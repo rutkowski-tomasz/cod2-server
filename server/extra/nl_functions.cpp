@@ -26,6 +26,15 @@ static scr_function_t functions[] =
 	{"graphFindClosestEdge", gsc_graph_find_closest_edge, 0},
 	{"graphGetAllEdges", gsc_graph_get_all_edges, 0},
 
+	{"navmeshBake", gsc_navmesh_bake, 0},
+	{"navmeshLoad", gsc_navmesh_load, 0},
+	{"navmeshFindPath", gsc_navmesh_find_path, 0},
+	{"navmeshGetPathCost", gsc_navmesh_get_path_cost, 0},
+	{"navmeshFindClosestPoint", gsc_navmesh_find_closest_point, 0},
+	{"navmeshAddLink", gsc_navmesh_add_link, 0},
+	{"navmeshRemoveLink", gsc_navmesh_remove_link, 0},
+	{"navmeshGetLinks", gsc_navmesh_get_links, 0},
+
 	{"getPlayersByViewOriginInRange", gsc_level_getplayersbyvieworigininrange, 0},
 	{"getPlayersInRange", gsc_level_getplayersinrange, 0},
 	{"getPlayersInRangeSorted", gsc_level_getplayersinrangesorted, 0},
@@ -52,6 +61,8 @@ static scr_function_t functions[] =
 
 static scr_method_t methods[] =
 {
+	{"getCenter", gsc_entity_getcenter, 0},
+
 	{"getCurrentSlotId", gsc_player_getcurrentslotid, 0},
 	{"getCurrentWeaponId", gsc_player_getcurrentweaponid, 0},
 	{"getSlotIdAmmo", gsc_player_getslotidammo, 0},
