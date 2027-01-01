@@ -5,7 +5,8 @@ const { nav, manual } = navmesh
 const STANCES = { 1: 0x2ecc71, 2: 0x3498db, 4: 0x9b59b6 }
 const LINKS = { 1: 0xffffff, 8: 0xf1c40f, 16: 0x48dbfb, 32: 0xff9f43 }
 const MANUAL = 0xff4757
-const LIFT = 2
+const LIFT = 11 // Uneven floor rises up to PLANE_TOLERANCE of navmesh_bake.cpp above its polygon
+const DRAW_LAST = 1e6 // After the map's blended layers, which would cover it
 
 const heightAt = (p, x, y) => p.z + (x - p.min[0]) * p.slope[0] + (y - p.min[1]) * p.slope[1] + LIFT
 
@@ -20,8 +21,8 @@ for (const type of Object.keys(STANCES)) {
     for (const i of [0, 1, 2, 0, 2, 3]) faces.push(...corners[i].toArray())
     for (let i = 0; i < 4; i++) edges.push(...corners[i].toArray(), ...corners[(i + 1) % 4].toArray())
   }
-  scene.add(new THREE.Mesh(geometry(faces), new THREE.MeshBasicMaterial({ color: STANCES[type], transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })))
-  scene.add(new THREE.LineSegments(geometry(edges), new THREE.LineBasicMaterial({ color: STANCES[type], transparent: true, opacity: 0.8 })))
+  add(new THREE.Mesh(geometry(faces), new THREE.MeshBasicMaterial({ color: STANCES[type], transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false })))
+  add(new THREE.LineSegments(geometry(edges), new THREE.LineBasicMaterial({ color: STANCES[type], transparent: true, opacity: 0.8 })))
 }
 
 for (const link of nav.links) drawLink(link, LINKS[link.type] ?? MANUAL)
@@ -38,14 +39,19 @@ function drawLink({ from, takeoff, to }, color) {
   })
   drawLine([[from[0], from[1], from[2] + LIFT], ...points], color)
   const [before, end] = points.slice(-2).map((p) => toThree(...p))
-  const cone = new THREE.Mesh(new THREE.ConeGeometry(3, 10, 6), new THREE.MeshBasicMaterial({ color }))
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(3, 10, 6), new THREE.MeshBasicMaterial({ color, transparent: true }))
   cone.position.copy(end)
   cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), end.clone().sub(before).normalize())
-  scene.add(cone)
+  add(cone)
 }
 
 function drawLine(points, color) {
-  scene.add(new THREE.Line(geometry(points.flatMap((p) => toThree(...p).toArray())), new THREE.LineBasicMaterial({ color })))
+  add(new THREE.Line(geometry(points.flatMap((p) => toThree(...p).toArray())), new THREE.LineBasicMaterial({ color, transparent: true })))
+}
+
+function add(object) {
+  object.renderOrder = DRAW_LAST
+  scene.add(object)
 }
 
 function geometry(positions) {
